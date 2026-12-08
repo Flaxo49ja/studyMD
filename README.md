@@ -13,6 +13,8 @@ with [yard](https://github.com/Flaxo49ja/yard) for focus-to-earn-break-time trac
 - **Generate notes** from pasted text or a PDF (via local Ollama)
 - **Flashcards**: parse `Q:`/`A:` lines or generate with AI; flip-card review
 - **Yard integration**: view report, add tasks, bank reading time, spend yard time
+- **In-web focus timer**: pomodoro/hour/deep plans with idle detection, lockdown, bail, yard-time earnings (shares state with yard CLI)
+- **Music player**: search/download via yt-dlp, play during focus sessions
 - **Read-only rendered view** also available via `viewmd` (separate tool)
 
 ## Install
