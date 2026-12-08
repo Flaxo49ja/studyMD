@@ -10,7 +10,7 @@ with [yard](https://github.com/Flaxo49ja/yard) for focus-to-earn-break-time trac
 - **Browse & organize** Markdown notes in a vault folder
 - **View / Edit / Split** modes with live preview (Mermaid diagrams, math, tables)
 - **Themes**: Mocha, Dracula, Light, Nord
-- **Generate notes** from pasted text or a PDF (via local Ollama)
+- **Generate notes** from pasted text or a PDF (Ollama local, or OpenAI/Anthropic via API key in Settings)
 - **Flashcards**: parse `Q:`/`A:` lines or generate with AI; flip-card review
 - **Yard integration**: view report, add tasks, bank reading time, spend yard time
 - **In-web focus timer**: pomodoro/hour/deep plans with idle detection, lockdown, bail, yard-time earnings (shares state with yard CLI)
