@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>studymd</title>
+<style>
+:root { --bg:#1e1e2e; --fg:#cdd6f4; --muted:#a6adc8; --code:#313244; --border:#45475a; --accent:#89b4fa; --sidebar:#181825; --panel:#11111b; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); display:flex; height:100vh; overflow:hidden; }
+.sidebar { width:260px; background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; }
+.sidebar h2 { margin:0; padding:12px 14px; font-size:14px; border-bottom:1px solid var(--border); }
+.sidebar .tools { padding:8px; display:flex; gap:6px; }
+.sidebar button { flex:1; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px; cursor:pointer; font-size:12px; }
+.sidebar input { width:100%; padding:6px 8px; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; margin:8px; }
+.filelist { flex:1; overflow:auto; padding:4px 0; }
+.filelist div { padding:6px 14px; cursor:pointer; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.filelist div:hover { background:var(--code); }
+.filelist div.active { background:var(--accent); color:#111; }
+.main { flex:1; display:flex; flex-direction:column; min-width:0; }
+.toolbar { padding:8px 12px; border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center; background:var(--panel); }
+.toolbar button { background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+.toolbar .title { flex:1; font-size:13px; color:var(--muted); }
+.content { flex:1; display:flex; min-height:0; }
+.pane { flex:1; min-width:0; }
+.editor { width:100%; height:100%; background:var(--bg); color:var(--fg); border:none; padding:16px; font-family:"JetBrains Mono",monospace; font-size:14px; resize:none; outline:none; }
+.preview { height:100%; overflow:auto; padding:16px 24px; }
+.preview h1,.preview h2,.preview h3 { border-bottom:1px solid var(--border); padding-bottom:.3em; }
+.preview code { background:var(--code); padding:2px 5px; border-radius:3px; font-size:90%; }
+.preview pre { background:var(--code); padding:1em; border-radius:6px; overflow-x:auto; }
+.preview pre code { background:none; padding:0; }
+.preview table { border-collapse:collapse; width:100%; margin:1em 0; }
+.preview th,.preview td { border:1px solid var(--border); padding:8px; }
+.preview th { background:var(--code); }
+.preview blockquote { border-left:4px solid var(--border); margin:0; padding-left:1em; color:var(--muted); }
+.preview .mermaid { background:var(--code); padding:1em; border-radius:6px; }
+.split { display:flex; }
+.split .editor,.split .preview { width:50%; }
+.hidden { display:none; }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:10; }
+.modal .box { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:20px; width:520px; max-width:90vw; }
+.modal textarea,.modal input { width:100%; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:inherit; }
+.modal .row { display:flex; gap:6px; margin-top:10px; justify-content:flex-end; }
+.modal button { background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 12px; cursor:pointer; }
+.flashcard { background:var(--code); border:1px solid var(--border); border-radius:10px; padding:20px; margin:10px 0; cursor:pointer; min-height:80px; }
+.flashcard .q { font-weight:600; }
+.flashcard .a { margin-top:10px; color:var(--muted); display:none; }
+.flashcard.revealed .a { display:block; }
+.status { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="sidebar">
+  <h2>studymd</h2>
+  <div class="tools">
+    <button onclick="newNote()">New</button>
+    <button onclick="openGenerate()">Generate</button>
+    <button onclick="openFlashcards()">Cards</button>
+    <button onclick="openYard()">Yard</button>
+  </div>
+  <input id="search" placeholder="Search notes..." oninput="filterFiles()">
+  <div class="filelist" id="filelist"></div>
+</div>
+<div class="main">
+  <div class="toolbar">
+    <span class="title" id="title">No file selected</span>
+    <select id="themeSel" onchange="applyTheme(this.value)" style="background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:4px;font-size:12px;">
+      <option value="mocha">Mocha</option>
+      <option value="dracula">Dracula</option>
+      <option value="light">Light</option>
+      <option value="nord">Nord</option>
+    </select>
+    <button onclick="setMode('view')">View</button>
+    <button onclick="setMode('edit')">Edit</button>
+    <button onclick="setMode('split')">Split</button>
+    <button onclick="saveFile()">Save</button>
+    <span class="status" id="status"></span>
+  </div>
+  <div class="content" id="content">
+    <div class="pane preview" id="preview">Select or create a note.</div>
+    <textarea class="editor hidden" id="editor"></textarea>
+  </div>
+</div>
+
+<!-- Generate modal -->
+<div class="modal hidden" id="genModal">
+  <div class="box">
+    <h3>Generate notes from a book/PDF</h3>
+    <p style="font-size:12px;color:var(--muted)">Paste text, or give an absolute PDF path (pdftotext must be installed).</p>
+    <input id="genTitle" placeholder="Title (e.g. Chapter 4 notes)" style="margin-bottom:8px">
+    <textarea id="genText" rows="6" placeholder="Paste source text here..."></textarea>
+    <input id="genPdf" placeholder="/absolute/path/to/book.pdf" style="margin-top:8px">
+    <div class="row">
+      <button onclick="closeGen()">Cancel</button>
+      <button onclick="doGenerate()">Generate</button>
+    </div>
+    <div class="status" id="genStatus"></div>
+  </div>
+</div>
+
+<!-- Yard modal -->
+<div class="modal hidden" id="yardModal">
+  <div class="box" style="width:640px">
+    <h3>Yard — focus to earn break time</h3>
+    <pre id="yardReport" style="background:var(--code);padding:10px;border-radius:6px;white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;">Loading...</pre>
+    <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
+      <input id="yardTask" placeholder="Task name (e.g. Rust ownership)" style="flex:2">
+      <input id="yardDaily" placeholder="daily goal (e.g. 2h)" style="flex:1" value="1h">
+      <button onclick="yardAdd()">Add task</button>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+      <button onclick="yardRead()">+15 min reading</button>
+      <button onclick="yardSpend()">Spend 30 min</button>
+      <button onclick="yardRefresh()">Refresh report</button>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin-top:8px;">
+      To start a focus session, run in a terminal:<br>
+      <code>yard start "&lt;task&gt;" --plan pomodoro</code>
+    </p>
+    <div class="row">
+      <button onclick="closeYard()">Close</button>
+    </div>
+    <div class="status" id="yardStatus"></div>
+  </div>
+</div>
+
+<!-- Flashcards modal -->
+<div class="modal hidden" id="fcModal">
+  <div class="box" style="width:640px">
+    <h3>Flashcards</h3>
+    <div id="fcList"></div>
+    <div class="row">
+      <button onclick="genFlashcards()">Generate from current note</button>
+      <button onclick="closeFc()">Close</button>
+    </div>
+    <div class="status" id="fcStatus"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+<script>
+let currentPath = null;
+let mode = 'view';
+const filelist = document.getElementById('filelist');
+const editor = document.getElementById('editor');
+const preview = document.getElementById('preview');
+const titleEl = document.getElementById('title');
+const statusEl = document.getElementById('status');
+
+marked.setOptions({ breaks: true, gfm: true });
+
+async function loadFiles() {
+  const r = await fetch('/api/files');
+  const files = await r.json();
+  filelist.innerHTML = '';
+  files.forEach(f => {
+    const d = document.createElement('div');
+    d.textContent = f;
+    d.onclick = () => openFile(f);
+    filelist.appendChild(d);
+  });
+  filterFiles();
+}
+
+function filterFiles() {
+  const q = document.getElementById('search').value.toLowerCase();
+  [...filelist.children].forEach(d => {
+    d.style.display = d.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+async function openFile(path) {
+  currentPath = path;
+  const r = await fetch('/api/file?path=' + encodeURIComponent(path));
+  const data = await r.json();
+  editor.value = data.content || '';
+  titleEl.textContent = path;
+  [...filelist.children].forEach(d => d.classList.toggle('active', d.textContent === path));
+  renderPreview();
+  setMode(mode);
+}
+
+function renderPreview() {
+  let md = editor.value;
+  // protect mermaid blocks
+  preview.innerHTML = marked.parse(md);
+  // convert mermaid code blocks
+  preview.querySelectorAll('pre code.language-mermaid').forEach(cb => {
+    const div = document.createElement('div');
+    div.className = 'mermaid';
+    div.textContent = cb.textContent;
+    cb.parentElement.replaceWith(div);
+  });
+  if (window.mermaid) { try { mermaid.run({nodes: preview.querySelectorAll('.mermaid')}); } catch(e){} }
+  if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise([preview]).catch(()=>{}); }
+}
+
+function setMode(m) {
+  mode = m;
+  const split = document.getElementById('content');
+  editor.classList.add('hidden');
+  preview.classList.add('hidden');
+  split.classList.remove('split');
+  if (m === 'view') { preview.classList.remove('hidden'); renderPreview(); }
+  else if (m === 'edit') { editor.classList.remove('hidden'); }
+  else if (m === 'split') { split.classList.add('split'); editor.classList.remove('hidden'); preview.classList.remove('hidden'); renderPreview(); }
+}
+
+editor.addEventListener('input', () => { if (mode !== 'edit') renderPreview(); });
+
+async function saveFile() {
+  if (!currentPath) { alert('No file selected'); return; }
+  const r = await fetch('/api/file', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({path: currentPath, content: editor.value}) });
+  const data = await r.json();
+  statusEl.textContent = data.ok ? 'Saved' : ('Error: ' + (data.error||''));
+  setTimeout(()=>statusEl.textContent='', 2000);
+}
+
+function newNote() {
+  const name = prompt('Note name (e.g. notes/chapter4.md):');
+  if (!name) return;
+  const path = name.endsWith('.md') ? name : name + '.md';
+  currentPath = path;
+  editor.value = '# ' + path.split('/').pop().replace('.md','') + '\n\n';
+  titleEl.textContent = path;
+  renderPreview();
+  setMode('edit');
+}
+
+function openGenerate() { document.getElementById('genModal').classList.remove('hidden'); }
+function closeGen() { document.getElementById('genModal').classList.add('hidden'); }
+async function doGenerate() {
+  const title = document.getElementById('genTitle').value || 'Generated Notes';
+  const text = document.getElementById('genText').value;
+  const pdf = document.getElementById('genPdf').value;
+  const st = document.getElementById('genStatus');
+  st.textContent = 'Generating... (may take ~1-2 min)';
+  const r = await fetch('/api/generate/notes', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({title, text, pdf_path: pdf}) });
+  const data = await r.json();
+  if (data.error) { st.textContent = 'Error: ' + data.error; return; }
+  const path = 'generated/' + title.replace(/[^a-z0-9]+/gi,'_').toLowerCase() + '.md';
+  await fetch('/api/file', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({path, content: data.notes}) });
+  st.textContent = 'Done! Saved to ' + path;
+  await loadFiles();
+  setTimeout(()=>{ closeGen(); openFile(path); }, 800);
+}
+
+function openFlashcards() { document.getElementById('fcModal').classList.remove('hidden'); loadFlashcards(); }
+function closeFc() { document.getElementById('fcModal').classList.add('hidden'); }
+async function loadFlashcards() {
+  const list = document.getElementById('fcList');
+  if (!currentPath) { list.innerHTML = '<p>Select a note first.</p>'; return; }
+  const r = await fetch('/api/file?path=' + encodeURIComponent(currentPath));
+  const data = await r.json();
+  // parse inline cards: lines "Q: ..." "A: ..."
+  const cards = parseInlineCards(data.content || '');
+  renderCards(cards);
+}
+function parseInlineCards(md) {
+  const cards = [];
+  const lines = md.split('\n');
+  let q=null;
+  for (const ln of lines) {
+    if (/^Q:/i.test(ln)) q = ln.replace(/^Q:/i,'').trim();
+    else if (/^A:/i.test(ln) && q) { cards.push({q, a: ln.replace(/^A:/i,'').trim()}); q=null; }
+  }
+  return cards;
+}
+function renderCards(cards) {
+  const list = document.getElementById('fcList');
+  if (!cards.length) { list.innerHTML = '<p>No cards. Use "Generate from current note" or add Q:/A: lines.</p>'; return; }
+  list.innerHTML = cards.map(c => `<div class="flashcard" onclick="this.classList.toggle('revealed')">
+    <div class="q">Q: ${escapeHtml(c.q)}</div><div class="a">A: ${escapeHtml(c.a)}</div></div>`).join('');
+}
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+async function genFlashcards() {
+  if (!currentPath) { alert('Select a note first'); return; }
+  const r = await fetch('/api/file?path=' + encodeURIComponent(currentPath));
+  const data = await r.json();
+  const st = document.getElementById('fcStatus');
+  st.textContent = 'Generating flashcards...';
+  const r2 = await fetch('/api/generate/flashcards', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({content: data.content}) });
+  const d = await r2.json();
+  if (d.error) { st.textContent = 'Error: ' + d.error; return; }
+  renderCards(d.cards || []);
+  st.textContent = (d.cards||[]).length + ' cards generated';
+}
+
+// ---------- Yard integration ----------
+function openYard() { document.getElementById('yardModal').classList.remove('hidden'); yardRefresh(); }
+function closeYard() { document.getElementById('yardModal').classList.add('hidden'); }
+async function yardRefresh() {
+  const r = await fetch('/api/yard/report');
+  const d = await r.json();
+  document.getElementById('yardReport').textContent = d.output || '(no output)';
+}
+async function yardAdd() {
+  const task = document.getElementById('yardTask').value.trim();
+  const daily = document.getElementById('yardDaily').value.trim() || '1h';
+  if (!task) { alert('Enter a task name'); return; }
+  const r = await fetch('/api/yard/add', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({task, daily})});
+  const d = await r.json();
+  document.getElementById('yardStatus').textContent = d.output || (d.error||'');
+  yardRefresh();
+}
+async function yardRead() {
+  const r = await fetch('/api/yard/read', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({minutes:15})});
+  const d = await r.json();
+  document.getElementById('yardStatus').textContent = d.output || '';
+  yardRefresh();
+}
+async function yardSpend() {
+  const r = await fetch('/api/yard/spend', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({minutes:30})});
+  const d = await r.json();
+  document.getElementById('yardStatus').textContent = d.output || '';
+  yardRefresh();
+}
+
+// ---------- Themes ----------
+const THEMES = {
+  mocha: {bg:'#1e1e2e',fg:'#cdd6f4',muted:'#a6adc8',code:'#313244',border:'#45475a',accent:'#89b4fa',sidebar:'#181825',panel:'#11111b'},
+  dracula: {bg:'#282a36',fg:'#f8f8f2',muted:'#6272a4',code:'#44475a',border:'#6272a4',accent:'#bd93f9',sidebar:'#21222c',panel:'#191a21'},
+  light: {bg:'#ffffff',fg:'#222',muted:'#555',code:'#f4f4f4',border:'#ddd',accent:'#0366d6',sidebar:'#f0f0f0',panel:'#fafafa'},
+  nord: {bg:'#2e3440',fg:'#eceff4',muted:'#d8dee9',code:'#3b4252',border:'#4c566a',accent:'#88c0d0',sidebar:'#272c36',panel:'#242933'}
+};
+function applyTheme(name) {
+  const t = THEMES[name] || THEMES.mocha;
+  const r = document.documentElement.style;
+  r.setProperty('--bg', t.bg); r.setProperty('--fg', t.fg); r.setProperty('--muted', t.muted);
+  r.setProperty('--code', t.code); r.setProperty('--border', t.border); r.setProperty('--accent', t.accent);
+  r.setProperty('--sidebar', t.sidebar); r.setProperty('--panel', t.panel);
+  document.body.style.background = t.bg; document.body.style.color = t.fg;
+  localStorage.setItem('theme', name);
+}
+(function(){ const t = localStorage.getItem('theme') || 'mocha'; document.getElementById('themeSel').value = t; applyTheme(t); })();
+
+loadFiles();
+setMode('view');
+</script>
+</body>
+</html>
