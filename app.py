@@ -6,6 +6,7 @@ import os, json, subprocess, urllib.request, urllib.error
 from pathlib import Path
 from flask import Flask, request, jsonify, send_from_directory, render_template
 from focus import manager as focus_manager
+import llm
 
 VAULT = Path(os.environ.get("STUDYMD_VAULT", str(Path.home() / "labs" / "studymd" / "vault")))
 VAULT.mkdir(parents=True, exist_ok=True)
@@ -120,7 +121,7 @@ def api_gen_notes():
               "key terms in bold, and a short 'Remember' section. Keep it concise.")
     prompt = f"Title: {title}\n\nSource material:\n{text}\n\nWrite the study notes in Markdown."
     try:
-        notes = ollama_generate(prompt, system=system)
+        notes = llm.generate(prompt, system=system)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     return jsonify({"notes": notes})
@@ -138,7 +139,7 @@ def api_gen_flashcards():
     prompt = ("Generate 8-12 flashcards (question/answer) from these notes. "
               "Return strictly JSON.\n\nNOTES:\n" + content)
     try:
-        raw = ollama_generate(prompt, system=system)
+        raw = llm.generate(prompt, system=system)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     # extract JSON array
@@ -314,6 +315,28 @@ def api_music_list():
 @app.route("/music/<path:filename>")
 def serve_music(filename):
     return send_from_directory(MUSIC_DIR, filename)
+
+
+
+# ---------- Settings (API keys / provider) ----------
+@app.route("/api/settings", methods=["GET"])
+def api_settings_get():
+    return jsonify(llm.masked_settings())
+
+
+@app.route("/api/settings", methods=["POST"])
+def api_settings_set():
+    data = request.get_json(force=True) or {}
+    s = llm.load_settings()
+    for k in ("provider", "model", "openai_key", "anthropic_key"):
+        if k in data and data[k] is not None:
+            val = str(data[k]).strip()
+            # don't overwrite key with masked value
+            if k.endswith("_key") and "…" in val:
+                continue
+            s[k] = val
+    llm.save_settings(s)
+    return jsonify({"ok": True, "settings": llm.masked_settings()})
 
 
 if __name__ == "__main__":
