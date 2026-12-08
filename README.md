@@ -14,6 +14,12 @@ with [yard](https://github.com/Flaxo49ja/yard) for focus-to-earn-break-time trac
 - **Flashcards**: parse `Q:`/`A:` lines or generate with AI; flip-card review
 - **Yard integration**: view report, add tasks, bank reading time, spend yard time
 - **In-web focus timer**: pomodoro/hour/deep plans with idle detection, lockdown, bail, yard-time earnings (shares state with yard CLI)
+- **Reading mode**: auto-grants idle allowance while a note is open
+- **SM-2 flashcards**: spaced repetition with due cards, ratings, and stats
+- **Note links & graph**: `[[wiki-links]]`, backlinks panel, canvas graph view
+- **Export to PDF**: combined HTML export with print-to-PDF
+- **GitHub sync**: push vault to a private repo for backup
+- **Pomodoro stats**: daily focus minutes + yard earnings chart
 - **Music player**: search/download via yt-dlp, play during focus sessions
 - **Read-only rendered view** also available via `viewmd` (separate tool)
 
