@@ -59,6 +59,11 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
     <button onclick="openFocus()">Focus</button>
     <button onclick="openMusic()">Music</button>
     <button onclick="openSettings()">Settings</button>
+    <button onclick="openSR()">Flashcards SR</button>
+    <button onclick="openGraph()">Graph</button>
+    <button onclick="openStats()">Stats</button>
+    <button onclick="syncGitHub()">Sync GitHub</button>
+    <button onclick="exportAll()">Export PDF</button>
   </div>
   <input id="search" placeholder="Search notes..." oninput="filterFiles()">
   <div class="filelist" id="filelist"></div>
@@ -151,6 +156,7 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
       <button onclick="focusBail()">Bail (X)</button>
       <button onclick="focusStop()">Stop</button>
     </div>
+    <div style="display:flex;gap:6px;justify-content:center;margin-top:8px;"><button onclick="toggleReadingMode()">Reading mode: OFF</button></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px;"><button onclick="closeFocus()">Close</button></div>
     <div class="status" id="focusStatus"></div>
   </div>
@@ -211,6 +217,60 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
   </div>
 </div>
 
+<!-- SR (spaced repetition) modal -->
+<div class="modal hidden" id="srModal">
+  <div class="box" style="width:640px">
+    <h3>Flashcard spaced repetition (SM-2)</h3>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <button onclick="srLoad()">Load due cards</button>
+      <button onclick="srAddFromNote()">Add cards from current note</button>
+      <span id="srStats" style="margin-left:auto;font-size:12px;color:var(--muted);"></span>
+    </div>
+    <div id="srCard" style="min-height:120px;padding:16px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--code);"></div>
+    <div id="srAnswer" style="display:none;margin-bottom:8px;">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Rate recall:</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button onclick="srRate(0)">0 Again</button>
+        <button onclick="srRate(2)">2 Hard</button>
+        <button onclick="srRate(3)">3 Good</button>
+        <button onclick="srRate(4)">4 Easy</button>
+        <button onclick="srRate(5)">5 Perfect</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;justify-content:flex-end;">
+      <button onclick="srFlip()">Flip</button>
+      <button onclick="closeSR()">Close</button>
+    </div>
+    <div class="status" id="srStatus"></div>
+  </div>
+</div>
+
+<!-- Graph modal -->
+<div class="modal hidden" id="graphModal">
+  <div class="box" style="width:720px">
+    <h3>Note link graph</h3>
+    <canvas id="graphCanvas" width="680" height="420" style="background:var(--code);border-radius:8px;"></canvas>
+    <div id="backlinksPanel" style="margin-top:8px;font-size:12px;color:var(--muted);max-height:120px;overflow:auto;"></div>
+    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">
+      <button onclick="loadGraph()">Refresh</button>
+      <button onclick="closeGraph()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Stats modal -->
+<div class="modal hidden" id="statsModal">
+  <div class="box" style="width:720px">
+    <h3>Pomodoro / focus stats</h3>
+    <canvas id="statsCanvas" width="680" height="260" style="background:var(--code);border-radius:8px;"></canvas>
+    <div id="statsTable" style="margin-top:8px;font-size:12px;max-height:160px;overflow:auto;"></div>
+    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">
+      <button onclick="loadStats()">Refresh</button>
+      <button onclick="closeStats()">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- Flashcards modal -->
 <div class="modal hidden" id="fcModal">
   <div class="box" style="width:640px">
@@ -268,10 +328,23 @@ async function openFile(path) {
   [...filelist.children].forEach(d => d.classList.toggle('active', d.textContent === path));
   renderPreview();
   setMode(mode);
+  if (document.getElementById('graphModal') && !document.getElementById('graphModal').classList.contains('hidden')) loadBacklinks();
+}
+
+function openWiki(name) {
+  // resolve by stem
+  fetch('/api/links/graph').then(r=>r.json()).then(g => {
+    const node = (g.nodes||[]).find(n => n.label.toLowerCase() === name.toLowerCase());
+    if (node) openFile(node.id);
+    else alert('Note not found: ' + name);
+  });
 }
 
 function renderPreview() {
-  let md = editor.value;
+  let md = editor.value.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m,t,a) => {
+    const label = (a||t).trim();
+    return `<a class="wikilink" data-target="${t.trim()}" onclick="openWiki('${t.trim().replace(/'/g,'')}')" style="color:var(--accent);text-decoration:underline;cursor:pointer;">${label}</a>`;
+  });
   // protect mermaid blocks
   preview.innerHTML = marked.parse(md);
   // convert mermaid code blocks
@@ -547,6 +620,166 @@ async function saveSettings() {
   const d = await r.json();
   document.getElementById('settingsStatus').textContent = d.ok ? 'Saved.' : (d.error||'error');
 }
+
+
+// ---------- Reading mode ----------
+async function toggleReadingMode() {
+  const r = await fetch('/api/focus/reading', {method:'POST'});
+  const d = await r.json();
+  const btn = document.querySelector('button[onclick="toggleReadingMode()"]');
+  const on = d.reading_mode;
+  btn.textContent = 'Reading mode: ' + (on ? 'ON' : 'OFF');
+  document.getElementById('focusStatus').textContent = on ? 'Reading mode on (idle paused)' : 'Reading mode off';
+}
+
+// ---------- Spaced repetition ----------
+let srDue = [], srIdx = 0, srCurrent = null, srFlipped = false;
+function openSR() { document.getElementById('srModal').classList.remove('hidden'); srLoad(); srStats(); }
+function closeSR() { document.getElementById('srModal').classList.add('hidden'); }
+async function srStats() {
+  const r = await fetch('/api/sr/stats'); const d = await r.json();
+  document.getElementById('srStats').textContent = `total ${d.total} · due ${d.due} · learned ${d.learned}`;
+}
+async function srLoad() {
+  const r = await fetch('/api/sr/due'); srDue = await r.json();
+  srIdx = 0; srFlipped = false;
+  document.getElementById('srStatus').textContent = srDue.length + ' due';
+  srShow();
+}
+function srShow() {
+  const card = document.getElementById('srCard');
+  const ans = document.getElementById('srAnswer');
+  if (srIdx >= srDue.length) { card.textContent = 'All done for now!'; ans.style.display='none'; return; }
+  srCurrent = srDue[srIdx];
+  srFlipped = false;
+  card.textContent = srCurrent.q;
+  ans.style.display = 'none';
+}
+function srFlip() {
+  if (!srCurrent) return;
+  const card = document.getElementById('srCard');
+  if (!srFlipped) { card.textContent = srCurrent.a; srFlipped = true; document.getElementById('srAnswer').style.display='block'; }
+  else { card.textContent = srCurrent.q; srFlipped = false; document.getElementById('srAnswer').style.display='none'; }
+}
+async function srRate(q) {
+  if (!srCurrent) return;
+  await fetch('/api/sr/review', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: srCurrent.id, quality: q})});
+  srIdx++; srShow(); srStats();
+  document.getElementById('srStatus').textContent = 'Reviewed. Next card...';
+}
+async function srAddFromNote() {
+  if (!currentPath) { document.getElementById('srStatus').textContent = 'Open a note first.'; return; }
+  const r = await fetch('/api/file?path=' + encodeURIComponent(currentPath));
+  const d = await r.json();
+  // parse Q:/A: lines
+  const lines = (d.content||'').split('\n');
+  let q=null, added=0;
+  for (const ln of lines) {
+    const m = ln.match(/^\s*Q:\s*(.*)$/i);
+    const a = ln.match(/^\s*A:\s*(.*)$/i);
+    if (m) q = m[1].trim();
+    else if (a && q) {
+      await fetch('/api/sr/add', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({q, a, source: currentPath})});
+      q=null; added++;
+    }
+  }
+  document.getElementById('srStatus').textContent = `Added ${added} cards.`;
+  srStats();
+}
+
+// ---------- Graph ----------
+function openGraph() { document.getElementById('graphModal').classList.remove('hidden'); loadGraph(); loadBacklinks(); }
+function closeGraph() { document.getElementById('graphModal').classList.add('hidden'); }
+async function loadGraph() {
+  const r = await fetch('/api/links/graph'); const g = await r.json();
+  const canvas = document.getElementById('graphCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const nodes = g.nodes || [], edges = g.edges || [];
+  // simple circular layout
+  const cx = canvas.width/2, cy = canvas.height/2, R = Math.min(cx,cy)-40;
+  const pos = {};
+  nodes.forEach((n,i) => {
+    const ang = (i/nodes.length)*Math.PI*2;
+    pos[n.id] = {x: cx + R*Math.cos(ang), y: cy + R*Math.sin(ang)};
+  });
+  // edges
+  ctx.strokeStyle = 'rgba(120,120,120,.5)';
+  edges.forEach(e => {
+    const a=pos[e.from], b=pos[e.to]; if(!a||!b) return;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  });
+  // nodes
+  nodes.forEach(n => {
+    const p = pos[n.id];
+    ctx.fillStyle = (n.id === currentPath) ? '#f38ba8' : '#89b4fa';
+    ctx.beginPath(); ctx.arc(p.x,p.y,6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#cdd6f4'; ctx.font='10px sans-serif';
+    ctx.fillText(n.label.slice(0,14), p.x+8, p.y+3);
+  });
+}
+async function loadBacklinks() {
+  if (!currentPath) return;
+  const r = await fetch('/api/links/backlinks?path=' + encodeURIComponent(currentPath));
+  const bl = await r.json();
+  const panel = document.getElementById('backlinksPanel');
+  panel.innerHTML = '<b>Backlinks:</b> ' + (bl.length ? bl.map(b=>`<span style="cursor:pointer;color:var(--accent);" onclick="loadFile('${b}')">${b}</span>`).join(', ') : 'none');
+}
+
+// ---------- Stats ----------
+function openStats() { document.getElementById('statsModal').classList.remove('hidden'); loadStats(); }
+function closeStats() { document.getElementById('statsModal').classList.add('hidden'); }
+async function loadStats() {
+  const r = await fetch('/api/stats/pomodoro'); const d = await r.json();
+  const days = d.days || [];
+  const canvas = document.getElementById('statsCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (!days.length) { ctx.fillStyle='#cdd6f4'; ctx.fillText('No session data yet.', 20, 30); return; }
+  const maxF = Math.max(...days.map(x=>x.focused), 1);
+  const barW = Math.max(8, (canvas.width-40)/days.length - 4);
+  days.forEach((day,i) => {
+    const h = (day.focused/maxF)*(canvas.height-40);
+    const x = 20 + i*(barW+4);
+    const y = canvas.height-20 - h;
+    ctx.fillStyle = '#a6e3a1';
+    ctx.fillRect(x, y, barW, h);
+    ctx.fillStyle = '#cdd6f4'; ctx.font='9px sans-serif';
+    ctx.save(); ctx.translate(x+barW/2, canvas.height-6); ctx.rotate(-Math.PI/4);
+    ctx.fillText(day.date.slice(5), 0,0); ctx.restore();
+  });
+  // table
+  const tbl = document.getElementById('statsTable');
+  tbl.innerHTML = '<table style="width:100%;border-collapse:collapse;">' +
+    '<tr><th style="text-align:left;">Date</th><th>Focused (min)</th><th>Sessions</th><th>Yard earned</th></tr>' +
+    days.map(d=>`<tr><td>${d.date}</td><td>${d.focused}</td><td>${d.sessions}</td><td>${d.earned}</td></tr>`).join('') +
+    '</table>';
+}
+
+// ---------- GitHub sync ----------
+async function syncGitHub() {
+  const status = document.getElementById('status') || {textContent:''};
+  // reuse yard status area? use a toast via alert-ish
+  const r = await fetch('/api/github/sync', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({})});
+  const d = await r.json();
+  alert(d.ok ? 'Synced to GitHub (studymd-vault).' : 'Sync failed: ' + (d.stderr||d.stdout||'unknown'));
+}
+
+// ---------- Export PDF ----------
+function exportAll() {
+  // open combined HTML in new window and print
+  fetch('/api/export/combined', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({})})
+    .then(r=>r.json()).then(d => {
+      const w = window.open('','_blank');
+      w.document.write(d.html);
+      w.document.close();
+      setTimeout(()=>w.print(), 500);
+    });
+}
+
+// ---------- Backlinks refresh on file load ----------
+const _origLoadFile = loadFile;
+// wrap: after loadFile, refresh backlinks if graph open
 
 loadFiles();
 setMode('view');

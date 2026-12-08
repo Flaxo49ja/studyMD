@@ -54,6 +54,7 @@ class FocusManager:
         self.lock = threading.Lock()
         self.running = False
         self.paused = False
+        self.reading_mode = False
         self.bailed = False
         self.task = None
         self.plan = "pomodoro"
@@ -92,6 +93,7 @@ class FocusManager:
             self.strikes = 0
             self.bailed = False
             self.paused = False
+            self.reading_mode = False
             self.running = True
             self.stop_event.clear()
         # ensure task exists in state
@@ -140,8 +142,11 @@ class FocusManager:
                 if self.phase == "done":
                     continue
                 # idle check
-                idle_ms = self._idle_ms()
-                idle = idle_ms > (self.reading_allowance_sec * 1000 + self.idle_threshold_ms)
+                if self.reading_mode:
+                    idle = False
+                else:
+                    idle_ms = self._idle_ms()
+                    idle = idle_ms > (self.reading_allowance_sec * 1000 + self.idle_threshold_ms)
                 if idle:
                     self.idle_sec += 1
                     continue
@@ -168,6 +173,11 @@ class FocusManager:
         with self.lock:
             self.paused = not self.paused
         return self.paused
+
+    def toggle_reading(self):
+        with self.lock:
+            self.reading_mode = not self.reading_mode
+        return self.reading_mode
 
     def bail(self):
         with self.lock:
@@ -229,6 +239,7 @@ class FocusManager:
             return {
                 "running": self.running,
                 "paused": self.paused,
+            "reading_mode": self.reading_mode,
                 "bailed": self.bailed,
                 "task": self.task,
                 "plan": self.plan,

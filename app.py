@@ -7,6 +7,8 @@ from pathlib import Path
 from flask import Flask, request, jsonify, send_from_directory, render_template
 from focus import manager as focus_manager
 import llm
+import sr
+import links
 
 VAULT = Path(os.environ.get("STUDYMD_VAULT", str(Path.home() / "labs" / "studymd" / "vault")))
 VAULT.mkdir(parents=True, exist_ok=True)
@@ -338,6 +340,172 @@ def api_settings_set():
     llm.save_settings(s)
     return jsonify({"ok": True, "settings": llm.masked_settings()})
 
+
+
+# ---------- Focus reading mode ----------
+@app.route("/api/focus/reading", methods=["POST"])
+def api_focus_reading():
+    mode = focus_manager.toggle_reading()
+    return jsonify({"reading_mode": mode, "status": focus_manager.status()})
+
+
+# ---------- Spaced repetition ----------
+@app.route("/api/sr/due")
+def api_sr_due():
+    return jsonify(sr.due_cards())
+
+
+@app.route("/api/sr/add", methods=["POST"])
+def api_sr_add():
+    data = request.get_json(force=True) or {}
+    q = (data.get("q") or "").strip()
+    a = (data.get("a") or "").strip()
+    source = (data.get("source") or "").strip()
+    if not q or not a:
+        return jsonify({"error": "q and a required"}), 400
+    return jsonify(sr.add_card(q, a, source))
+
+
+@app.route("/api/sr/review", methods=["POST"])
+def api_sr_review():
+    data = request.get_json(force=True) or {}
+    cid = data.get("id")
+    quality = data.get("quality", 3)
+    c = sr.review(cid, quality)
+    if c is None:
+        return jsonify({"error": "card not found"}), 404
+    return jsonify(c)
+
+
+@app.route("/api/sr/stats")
+def api_sr_stats():
+    return jsonify(sr.stats())
+
+
+# ---------- Note links / backlinks / graph ----------
+@app.route("/api/links/graph")
+def api_links_graph():
+    return jsonify(links.build_graph())
+
+
+@app.route("/api/links/backlinks")
+def api_links_backlinks():
+    rel = request.args.get("path", "")
+    return jsonify(links.backlinks_for(rel))
+
+
+@app.route("/api/links/outgoing")
+def api_links_outgoing():
+    rel = request.args.get("path", "")
+    return jsonify(links.outgoing_for(rel))
+
+
+# ---------- Export (combined HTML) ----------
+@app.route("/api/export/combined", methods=["POST"])
+def api_export_combined():
+    data = request.get_json(force=True) or {}
+    paths = data.get("paths") or []
+    if not paths:
+        # all md files
+        for root, _, fs in os.walk(VAULT):
+            for fn in fs:
+                if fn.endswith(".md"):
+                    paths.append(os.path.relpath(os.path.join(root, fn), VAULT))
+    import markdown as mdlib
+    parts = []
+    for rel in paths:
+        full = safe_rel(rel)
+        if full is None or not full.exists():
+            continue
+        content = full.read_text(encoding="utf-8")
+        html = mdlib.markdown(content, extensions=["tables", "fenced_code", "toc"])
+        parts.append(f"<h1>{rel}</h1>\n" + html + "\n<hr>")
+    body = "\n".join(parts)
+    page = ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>studyMD export</title>"
+            "<style>body{font-family:Georgia,serif;max-width:800px;margin:2em auto;line-height:1.6;}"
+            "h1{border-bottom:1px solid #ccc;padding-bottom:.3em;} hr{margin:2em 0;}"
+            "@media print{body{max-width:100%;}}</style></head><body>" + body + "</body></html>")
+    return jsonify({"html": page})
+
+
+# ---------- GitHub sync ----------
+@app.route("/api/github/sync", methods=["POST"])
+def api_github_sync():
+    data = request.get_json(force=True) or {}
+    repo = data.get("repo") or "studymd-vault"
+    # ensure git repo
+    if not (VAULT / ".git").exists():
+        subprocess.run(["git", "init", "-b", "main"], cwd=VAULT, capture_output=True)
+        subprocess.run(["git", "config", "user.email", "studymd@local"], cwd=VAULT, capture_output=True)
+        subprocess.run(["git", "config", "user.name", "studyMD"], cwd=VAULT, capture_output=True)
+    # remote
+    token = None
+    tok_path = Path.home() / ".config" / "studymd" / "github_token"
+    if tok_path.exists():
+        token = tok_path.read_text().strip()
+    # set remote url with token if available
+    remote_url = f"https://github.com/Flaxo49ja/{repo}.git"
+    if token:
+        remote_url = f"https://Flaxo49ja:{token}@github.com/Flaxo49ja/{repo}.git"
+    # create repo via API if needed
+    if token:
+        try:
+            import urllib.request as _u
+            payload = json.dumps({"name": repo, "private": True, "auto_init": False}).encode()
+            req = _u.Request("https://api.github.com/user/repos", data=payload,
+                            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                                     "Content-Type": "application/json"})
+            _u.urlopen(req, timeout=15)
+        except Exception:
+            pass  # repo may already exist
+    # set remote
+    subprocess.run(["git", "remote", "remove", "origin"], cwd=VAULT, capture_output=True)
+    subprocess.run(["git", "remote", "add", "origin", remote_url], cwd=VAULT, capture_output=True)
+    # commit
+    subprocess.run(["git", "add", "-A"], cwd=VAULT, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "studyMD vault sync"], cwd=VAULT, capture_output=True)
+    # push
+    res = subprocess.run(["git", "push", "-u", "origin", "main"], cwd=VAULT,
+                        capture_output=True, text=True)
+    if res.returncode != 0:
+        # try master
+        subprocess.run(["git", "branch", "-M", "main"], cwd=VAULT, capture_output=True)
+        res = subprocess.run(["git", "push", "-u", "origin", "main"], cwd=VAULT,
+                            capture_output=True, text=True)
+    return jsonify({"ok": res.returncode == 0, "stdout": res.stdout[-500:], "stderr": res.stderr[-500:]})
+
+
+# ---------- Pomodoro stats (from yard state) ----------
+@app.route("/api/stats/pomodoro")
+def api_stats_pomodoro():
+    import json as _j
+    from collections import defaultdict
+    st_path = Path.home() / ".local" / "share" / "yard" / "state.json"
+    if not st_path.exists():
+        return jsonify({"days": []})
+    try:
+        st = _j.loads(st_path.read_text())
+    except Exception:
+        return jsonify({"days": []})
+    sessions = st.get("sessions", [])
+    by_date = defaultdict(lambda: {"focused": 0, "earned": 0, "count": 0})
+    # sessions don't store date; approximate via started_at epoch
+    import datetime
+    for se in sessions:
+        ts = se.get("started_at", 0)
+        if ts:
+            d = datetime.datetime.utcfromtimestamp(ts).date().isoformat()
+        else:
+            d = st.get("day", {}).get("date", "")
+        by_date[d]["focused"] += se.get("focused_min", 0)
+        by_date[d]["count"] += 1
+    # earned per day not tracked separately; use day total for today
+    today = st.get("day", {}).get("date")
+    if today and today in by_date:
+        by_date[today]["earned"] = st.get("day", {}).get("yard_earned_min", 0)
+    days = [{"date": d, "focused": v["focused"], "sessions": v["count"],
+             "earned": v["earned"]} for d, v in sorted(by_date.items())]
+    return jsonify({"days": days[-14:]})
 
 if __name__ == "__main__":
     print(f"Vault: {VAULT}")
