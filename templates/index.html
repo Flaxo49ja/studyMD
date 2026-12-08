@@ -56,6 +56,8 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
     <button onclick="openGenerate()">Generate</button>
     <button onclick="openFlashcards()">Cards</button>
     <button onclick="openYard()">Yard</button>
+    <button onclick="openFocus()">Focus</button>
+    <button onclick="openMusic()">Music</button>
   </div>
   <input id="search" placeholder="Search notes..." oninput="filterFiles()">
   <div class="filelist" id="filelist"></div>
@@ -120,6 +122,59 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
       <button onclick="closeYard()">Close</button>
     </div>
     <div class="status" id="yardStatus"></div>
+  </div>
+</div>
+
+<!-- Focus timer modal -->
+<div class="modal hidden" id="focusModal">
+  <div class="box" style="width:640px">
+    <h3>Focus timer (yard logic)</h3>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <input id="focusTask" placeholder="Task name" style="flex:2">
+      <select id="focusPlan" style="flex:1;background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:6px;">
+        <option value="quick">quick (1/1)</option>
+        <option value="pomodoro" selected>pomodoro (25/5)</option>
+        <option value="hour">hour (60/15)</option>
+        <option value="deep">deep (90/20)</option>
+      </select>
+      <button onclick="focusStart()">Start</button>
+    </div>
+    <div style="text-align:center;padding:16px;">
+      <div id="focusPhase" style="font-size:14px;color:var(--muted);">idle</div>
+      <div id="focusTimer" style="font-size:48px;font-weight:700;margin:8px 0;">--:--</div>
+      <div id="focusStats" style="font-size:12px;color:var(--muted);"></div>
+    </div>
+    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+      <button onclick="focusPause()">Pause/Resume</button>
+      <button onclick="focusRead()">+1 min reading</button>
+      <button onclick="focusBail()">Bail (X)</button>
+      <button onclick="focusStop()">Stop</button>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px;"><button onclick="closeFocus()">Close</button></div>
+    <div class="status" id="focusStatus"></div>
+  </div>
+</div>
+
+<!-- Music modal -->
+<div class="modal hidden" id="musicModal">
+  <div class="box" style="width:640px">
+    <h3>Music (via yt-dlp)</h3>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <input id="musicQuery" placeholder="Search or paste YouTube URL" style="flex:2">
+      <button onclick="musicSearch()">Search</button>
+      <button onclick="musicDownloadUrl()">Download URL</button>
+    </div>
+    <div id="musicResults" style="max-height:160px;overflow:auto;margin-bottom:8px;"></div>
+    <div style="margin-bottom:8px;">
+      <select id="musicPlaylist" style="width:100%;background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:6px;"></select>
+    </div>
+    <audio id="audioPlayer" controls style="width:100%;"></audio>
+    <div style="display:flex;gap:6px;margin-top:8px;">
+      <button onclick="musicRefresh()">Refresh list</button>
+      <button onclick="musicPlaySelected()">Play selected</button>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px;"><button onclick="closeMusic()">Close</button></div>
+    <div class="status" id="musicStatus"></div>
   </div>
 </div>
 
@@ -342,6 +397,99 @@ function applyTheme(name) {
   localStorage.setItem('theme', name);
 }
 (function(){ const t = localStorage.getItem('theme') || 'mocha'; document.getElementById('themeSel').value = t; applyTheme(t); })();
+
+
+// ---------- Focus timer ----------
+let focusInterval = null;
+function openFocus() { document.getElementById('focusModal').classList.remove('hidden'); focusPoll(); if (!focusInterval) focusInterval = setInterval(focusPoll, 1000); }
+function closeFocus() { document.getElementById('focusModal').classList.add('hidden'); if (focusInterval) { clearInterval(focusInterval); focusInterval=null; } }
+async function focusStart() {
+  const task = document.getElementById('focusTask').value.trim() || 'Study session';
+  const plan = document.getElementById('focusPlan').value;
+  const r = await fetch('/api/focus/start', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({task, plan})});
+  const d = await r.json();
+  document.getElementById('focusStatus').textContent = d.message || (d.error||'');
+  focusPoll();
+}
+async function focusPoll() {
+  const r = await fetch('/api/focus/status');
+  const d = await r.json(); const st = d;
+  const phase = st.phase || 'idle';
+  document.getElementById('focusPhase').textContent = st.running ? (st.paused ? 'PAUSED — ' + phase : phase.toUpperCase()) : (phase === 'done' ? 'DONE' : 'idle');
+  const rem = st.remaining_sec || 0;
+  const m = Math.floor(rem/60), sec = rem % 60;
+  document.getElementById('focusTimer').textContent = (st.running||phase==='done') ? `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}` : '--:--';
+  document.getElementById('focusStats').textContent = `focused ${Math.floor((st.focused_sec||0)/60)}m · idle ${Math.floor((st.idle_sec||0)/60)}m · strikes ${st.strikes||0}` + (st.last_earned!=null ? ` · earned ${st.last_earned}m (×${(st.last_multiplier||1).toFixed(2)})` : '');
+  if (st.last_earned != null && !st.running) {
+    document.getElementById('focusStatus').textContent = `Session finished. Earned ${st.last_earned} yard minutes.`;
+  }
+}
+async function focusPause() {
+  const r = await fetch('/api/focus/pause', {method:'POST'});
+  const d = await r.json();
+  document.getElementById('focusStatus').textContent = d.paused ? 'Paused' : 'Resumed';
+  focusPoll();
+}
+async function focusRead() {
+  await fetch('/api/focus/read', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({minutes:1})});
+  document.getElementById('focusStatus').textContent = '+1 min reading allowance';
+  focusPoll();
+}
+async function focusBail() {
+  if (!confirm('Bail out? Banks partial credit, resets streak.')) return;
+  await fetch('/api/focus/bail', {method:'POST'});
+  document.getElementById('focusStatus').textContent = 'Bailed.';
+  focusPoll();
+}
+async function focusStop() {
+  await fetch('/api/focus/stop', {method:'POST'});
+  document.getElementById('focusStatus').textContent = 'Stopped.';
+  focusPoll();
+}
+
+// ---------- Music ----------
+async function openMusic() { document.getElementById('musicModal').classList.remove('hidden'); musicRefresh(); }
+function closeMusic() { document.getElementById('musicModal').classList.add('hidden'); }
+async function musicSearch() {
+  const q = document.getElementById('musicQuery').value.trim();
+  if (!q) return;
+  const st = document.getElementById('musicStatus'); st.textContent = 'Searching...';
+  const r = await fetch('/api/music/search', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({query: q})});
+  const d = await r.json();
+  if (d.error) { st.textContent = 'Error: ' + d.error; return; }
+  const box = document.getElementById('musicResults');
+  box.innerHTML = (d.items||[]).map(it => `<div style="padding:4px;cursor:pointer;border-bottom:1px solid var(--border);" onclick="musicDownload('${it.url}','${(it.title||'').replace(/'/g,'')}')">
+    ${escapeHtml(it.title||'')} <span style="color:var(--muted);font-size:11px;">${it.duration||''}s</span></div>`).join('') || 'No results';
+  st.textContent = (d.items||[]).length + ' results';
+}
+async function musicDownload(url, title) {
+  const st = document.getElementById('musicStatus'); st.textContent = 'Downloading... (may take a while)';
+  const r = await fetch('/api/music/download', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url})});
+  const d = await r.json();
+  if (d.error) { st.textContent = 'Error: ' + d.error; return; }
+  st.textContent = 'Downloaded: ' + d.file;
+  musicRefresh();
+}
+async function musicDownloadUrl() {
+  const url = document.getElementById('musicQuery').value.trim();
+  if (!url) return;
+  await musicDownload(url, '');
+}
+async function musicRefresh() {
+  const r = await fetch('/api/music/list');
+  const files = await r.json();
+  const sel = document.getElementById('musicPlaylist');
+  sel.innerHTML = files.map(f => `<option value="${f}">${f}</option>`).join('');
+  document.getElementById('musicStatus').textContent = files.length + ' tracks';
+}
+function musicPlaySelected() {
+  const sel = document.getElementById('musicPlaylist');
+  const f = sel.value;
+  if (!f) return;
+  const audio = document.getElementById('audioPlayer');
+  audio.src = '/music/' + encodeURIComponent(f);
+  audio.play();
+}
 
 loadFiles();
 setMode('view');

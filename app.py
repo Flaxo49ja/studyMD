@@ -5,9 +5,12 @@ Run:  python app.py   then open http://127.0.0.1:5000
 import os, json, subprocess, urllib.request, urllib.error
 from pathlib import Path
 from flask import Flask, request, jsonify, send_from_directory, render_template
+from focus import manager as focus_manager
 
 VAULT = Path(os.environ.get("STUDYMD_VAULT", str(Path.home() / "labs" / "studymd" / "vault")))
 VAULT.mkdir(parents=True, exist_ok=True)
+MUSIC_DIR = VAULT / 'music'
+MUSIC_DIR.mkdir(parents=True, exist_ok=True)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MODEL = os.environ.get("STUDYMD_MODEL", "qwen2.5:3b")
 
@@ -207,6 +210,110 @@ def api_yard_spend():
     mins = str(data.get("minutes", 30))
     code, out = run_yard("spend", mins)
     return jsonify({"code": code, "output": out})
+
+
+
+# ---------- Focus timer (yard logic in-web) ----------
+@app.route("/api/focus/start", methods=["POST"])
+def api_focus_start():
+    data = request.get_json(force=True)
+    task = (data.get("task") or "").strip()
+    plan = (data.get("plan") or "pomodoro").strip()
+    if not task:
+        return jsonify({"error": "task required"}), 400
+    ok, msg = focus_manager.start(task, plan)
+    return jsonify({"ok": ok, "message": msg, "status": focus_manager.status()})
+
+
+@app.route("/api/focus/status")
+def api_focus_status():
+    return jsonify(focus_manager.status())
+
+
+@app.route("/api/focus/pause", methods=["POST"])
+def api_focus_pause():
+    paused = focus_manager.pause()
+    return jsonify({"paused": paused, "status": focus_manager.status()})
+
+
+@app.route("/api/focus/bail", methods=["POST"])
+def api_focus_bail():
+    focus_manager.bail()
+    return jsonify({"ok": True, "status": focus_manager.status()})
+
+
+@app.route("/api/focus/read", methods=["POST"])
+def api_focus_read():
+    data = request.get_json(force=True) or {}
+    mins = int(data.get("minutes", 1))
+    focus_manager.add_reading(mins)
+    return jsonify({"ok": True, "status": focus_manager.status()})
+
+
+@app.route("/api/focus/stop", methods=["POST"])
+def api_focus_stop():
+    focus_manager.stop()
+    return jsonify({"ok": True, "status": focus_manager.status()})
+
+
+
+# ---------- Music (yt-dlp) ----------
+@app.route("/api/music/search", methods=["POST"])
+def api_music_search():
+    data = request.get_json(force=True)
+    query = (data.get("query") or "").strip()
+    if not query:
+        return jsonify({"error": "query required"}), 400
+    try:
+        res = subprocess.run(
+            ["yt-dlp", f"ytsearch5:{query}", "--dump-json", "--no-download", "--quiet"],
+            capture_output=True, text=True, timeout=60)
+        items = []
+        for line in res.stdout.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                d = json.loads(line)
+                items.append({"title": d.get("title"), "url": d.get("webpage_url") or d.get("url"),
+                              "duration": d.get("duration"), "id": d.get("id")})
+            except Exception:
+                pass
+        return jsonify({"items": items})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/music/download", methods=["POST"])
+def api_music_download():
+    data = request.get_json(force=True)
+    url = (data.get("url") or "").strip()
+    if not url:
+        return jsonify({"error": "url required"}), 400
+    try:
+        res = subprocess.run(
+            ["yt-dlp", "-x", "--audio-format", "mp3", "--audio-quality", "5",
+             "-o", str(MUSIC_DIR / "%(title)s.%(ext)s"), "--no-playlist", url],
+            capture_output=True, text=True, timeout=300)
+        if res.returncode != 0:
+            return jsonify({"error": res.stderr[-500:] or "download failed"}), 500
+        # find newest mp3
+        files = sorted(MUSIC_DIR.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+        name = files[0].name if files else None
+        return jsonify({"ok": True, "file": name, "output": res.stdout[-300:]})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/music/list")
+def api_music_list():
+    files = sorted([p.name for p in MUSIC_DIR.glob("*.mp3")])
+    return jsonify(files)
+
+
+@app.route("/music/<path:filename>")
+def serve_music(filename):
+    return send_from_directory(MUSIC_DIR, filename)
 
 
 if __name__ == "__main__":
