@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>studymd</title>
+<link rel="icon" href="data:,">
 <style>
 :root { --bg:#1e1e2e; --fg:#cdd6f4; --muted:#a6adc8; --code:#313244; --border:#45475a; --accent:#89b4fa; --sidebar:#181825; --panel:#11111b; }
 * { box-sizing: border-box; }
 body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); display:flex; height:100vh; overflow:hidden; }
 .sidebar { width:260px; background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; }
 .sidebar h2 { margin:0; padding:12px 14px; font-size:14px; border-bottom:1px solid var(--border); }
-.sidebar .tools { padding:8px; display:flex; gap:6px; }
-.sidebar button { flex:1; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px; cursor:pointer; font-size:12px; }
+.sidebar .tools { padding:8px; display:flex; gap:6px; flex-wrap:wrap; }
+.sidebar button { flex:0 0 auto; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 9px; cursor:pointer; font-size:12px; }
 .sidebar input { width:100%; padding:6px 8px; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; margin:8px; }
 .filelist { flex:1; overflow:auto; padding:4px 0; }
 .filelist div { padding:6px 14px; cursor:pointer; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -36,6 +37,16 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 .split { display:flex; }
 .split .editor,.split .preview { width:50%; }
 .hidden { display:none !important; }
+@media (max-width: 800px) {
+  body { flex-direction:column; }
+  .sidebar { width:100%; max-height:42vh; border-right:none; border-bottom:1px solid var(--border); }
+  .toolbar { flex-wrap:wrap; }
+  .toolbar .title { flex:1 0 100%; margin-bottom:4px; }
+  .content { flex-direction:column; }
+  .split { flex-direction:column; }
+  .split .editor, .split .preview { width:100%; }
+  .modal .box { width:auto; max-width:96vw; max-height:90vh; overflow:auto; }
+}
 .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:10; }
 .modal .box { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:20px; width:520px; max-width:90vw; }
 .modal textarea,.modal input { width:100%; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:inherit; }
@@ -378,6 +389,7 @@ async function saveFile() {
   const data = await r.json();
   statusEl.textContent = data.ok ? 'Saved' : ('Error: ' + (data.error||''));
   setTimeout(()=>statusEl.textContent='', 2000);
+  if (data.ok) { await loadFiles(); }
 }
 
 function newNote() {
@@ -391,7 +403,7 @@ function newNote() {
   setMode('edit');
 }
 
-function openGenerate() { document.getElementById('genModal').classList.remove('hidden'); }
+function openGenerate() { closeAllModals(); document.getElementById('genModal').classList.remove('hidden'); }
 function closeGen() { document.getElementById('genModal').classList.add('hidden'); }
 async function doGenerate() {
   const title = document.getElementById('genTitle').value || 'Generated Notes';
@@ -411,7 +423,7 @@ async function doGenerate() {
   setTimeout(()=>{ closeGen(); openFile(path); }, 800);
 }
 
-function openFlashcards() { document.getElementById('fcModal').classList.remove('hidden'); loadFlashcards(); }
+function openFlashcards() { closeAllModals(); document.getElementById('fcModal').classList.remove('hidden'); loadFlashcards(); }
 function closeFc() { document.getElementById('fcModal').classList.add('hidden'); }
 async function loadFlashcards() {
   const list = document.getElementById('fcList');
@@ -454,7 +466,7 @@ async function genFlashcards() {
 }
 
 // ---------- Yard integration ----------
-function openYard() { document.getElementById('yardModal').classList.remove('hidden'); yardRefresh(); }
+function openYard() { closeAllModals(); document.getElementById('yardModal').classList.remove('hidden'); yardRefresh(); }
 function closeYard() { document.getElementById('yardModal').classList.add('hidden'); }
 async function yardRefresh() {
   const r = await fetch('/api/yard/report');
@@ -727,7 +739,7 @@ async function loadBacklinks() {
   const r = await fetch('/api/links/backlinks?path=' + encodeURIComponent(currentPath));
   const bl = await r.json();
   const panel = document.getElementById('backlinksPanel');
-  panel.innerHTML = '<b>Backlinks:</b> ' + (bl.length ? bl.map(b=>`<span style="cursor:pointer;color:var(--accent);" onclick="loadFile('${b}')">${b}</span>`).join(', ') : 'none');
+  panel.innerHTML = '<b>Backlinks:</b> ' + (bl.length ? bl.map(b=>`<span style="cursor:pointer;color:var(--accent);" onclick="openFile('${b}')">${b}</span>`).join(', ') : 'none');
 }
 
 // ---------- Stats ----------
@@ -780,10 +792,6 @@ function exportAll() {
       setTimeout(()=>w.print(), 500);
     });
 }
-
-// ---------- Backlinks refresh on file load ----------
-const _origLoadFile = loadFile;
-// wrap: after loadFile, refresh backlinks if graph open
 
 
 // Backdrop click to close
