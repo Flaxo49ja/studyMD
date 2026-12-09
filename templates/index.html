@@ -2,115 +2,361 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>studymd</title>
 <link rel="icon" href="data:,">
 <style>
-:root { --bg:#1e1e2e; --fg:#cdd6f4; --muted:#a6adc8; --code:#313244; --border:#45475a; --accent:#89b4fa; --sidebar:#181825; --panel:#11111b; }
-* { box-sizing: border-box; }
-body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); display:flex; height:100vh; overflow:hidden; }
-.sidebar { width:260px; background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; }
-.sidebar h2 { margin:0; padding:12px 14px; font-size:14px; border-bottom:1px solid var(--border); }
-.sidebar .tools { padding:8px; display:flex; gap:6px; flex-wrap:wrap; }
-.sidebar button { flex:0 0 auto; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 9px; cursor:pointer; font-size:12px; }
-.sidebar input { width:100%; padding:6px 8px; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; margin:8px; }
-.filelist { flex:1; overflow:auto; padding:4px 0; }
-.filelist div { padding:6px 14px; cursor:pointer; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+:root {
+  --bg:#1e1e2e; --fg:#cdd6f4; --muted:#a6adc8; --code:#313244; --border:#45475a;
+  --accent:#89b4fa; --sidebar:#181825; --panel:#11111b;
+  --ring:0 0 0 3px color-mix(in oklab, var(--accent) 26%, transparent);
+}
+* { box-sizing:border-box; }
+html, body { height:100%; }
+body {
+  margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size:14px; background:var(--bg); color:var(--fg);
+  display:flex; overflow:hidden; -webkit-font-smoothing:antialiased;
+}
+::selection { background:color-mix(in oklab, var(--accent) 38%, transparent); }
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb {
+  background:color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius:10px; border:3px solid transparent; background-clip:padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background:var(--border); background-clip:padding-box; }
+
+/* ---------- shared controls ---------- */
+button {
+  font-family:inherit; font-size:12.5px; line-height:1.2; display:inline-flex; align-items:center; gap:7px;
+  padding:7px 12px; border-radius:8px; cursor:pointer;
+  background:var(--code); color:var(--fg); border:1px solid var(--border);
+  transition:background .14s, border-color .14s, color .14s, transform .06s;
+}
+button:hover { background:color-mix(in oklab, var(--code) 74%, var(--border)); }
+button:active { transform:translateY(1px); }
+button:focus-visible { outline:none; box-shadow:var(--ring); }
+button.primary { background:var(--accent); border-color:transparent; color:var(--panel); font-weight:650; }
+button.primary:hover { background:color-mix(in oklab, var(--accent) 88%, #ffffff); }
+.ico { width:15px; height:15px; flex:0 0 auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+input, select, textarea { font-family:inherit; color:var(--fg); background:var(--code);
+  border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:12.5px; outline:none; }
+input:focus, select:focus { border-color:var(--accent); box-shadow:var(--ring); }
+.hidden { display:none !important; }
+.status { font-size:11.5px; color:var(--muted); }
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  width:280px; min-width:280px; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--sidebar); border-right:1px solid var(--border);
+}
+.brand { display:flex; align-items:center; gap:11px; padding:20px 18px 15px; }
+.brand .mark {
+  width:32px; height:32px; border-radius:10px; display:grid; place-items:center; flex:0 0 auto;
+  background:linear-gradient(140deg, var(--accent), color-mix(in oklab, var(--accent) 45%, #cba6f7));
+  color:var(--panel); font-weight:800; font-size:15px; letter-spacing:-.03em;
+  box-shadow:0 6px 16px -8px color-mix(in oklab, var(--accent) 80%, transparent);
+}
+.brand h1 { margin:0; font-size:14.5px; font-weight:650; letter-spacing:-.015em; }
+.brand span { display:block; margin-top:1px; font-size:11px; color:var(--muted); }
+
+.quick { display:grid; grid-template-columns:1fr 1fr; gap:7px; padding:0 14px; }
+.quick button { justify-content:center; }
+
+.sect {
+  padding:16px 18px 7px; font-size:10px; font-weight:700; letter-spacing:.1em;
+  text-transform:uppercase; color:color-mix(in oklab, var(--muted) 75%, transparent);
+}
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:3px; padding:0 10px; }
+.grid button {
+  justify-content:flex-start; gap:8px; padding:7px 9px; font-size:12px; font-weight:450;
+  background:transparent; border-color:transparent; color:var(--muted);
+}
+.grid button .ico { width:14px; height:14px; opacity:.85; }
+.grid button:hover { background:var(--code); border-color:var(--border); color:var(--fg); }
+
+.search-wrap { position:relative; margin:16px 14px 0; }
+.search-wrap .ico { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+.search-wrap input { width:100%; padding-left:32px; }
+
+.list-head {
+  display:flex; align-items:center; justify-content:space-between; padding:16px 18px 5px;
+  font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+  color:color-mix(in oklab, var(--muted) 75%, transparent);
+}
+.list-head .count { font-variant-numeric:tabular-nums; letter-spacing:0; font-weight:600; }
+.filelist { flex:1; overflow:auto; padding:2px 8px 14px; }
+.filelist div {
+  display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:7px;
+  font-size:12.5px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  transition:background .12s, color .12s;
+}
+.filelist div::before {
+  content:""; width:6px; height:6px; border-radius:2px; flex:0 0 auto;
+  background:color-mix(in oklab, var(--muted) 50%, transparent);
+}
 .filelist div:hover { background:var(--code); }
-.filelist div.active { background:var(--accent); color:#111; }
-.main { flex:1; display:flex; flex-direction:column; min-width:0; }
-.toolbar { padding:8px 12px; border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center; background:var(--panel); }
-.toolbar button { background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
-.toolbar .title { flex:1; font-size:13px; color:var(--muted); }
+.filelist div.active { background:color-mix(in oklab, var(--accent) 18%, transparent); box-shadow:inset 2px 0 0 var(--accent); }
+.filelist div.active::before { background:var(--accent); }
+.filelist .list-empty { color:var(--muted); font-size:12px; font-style:italic; cursor:default; }
+.filelist .list-empty::before { display:none; }
+.sidebar-foot {
+  padding:10px 18px 13px; border-top:1px solid var(--border);
+  font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:10px;
+  color:color-mix(in oklab, var(--muted) 70%, transparent);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+/* ---------- main / toolbar ---------- */
+.main { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--bg); }
+.toolbar {
+  display:flex; align-items:center; gap:10px; padding:10px 16px;
+  background:var(--panel); border-bottom:1px solid var(--border);
+}
+.crumb { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+.crumb .ico { color:var(--muted); }
+.title { font-size:12.5px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.title.dim { color:var(--muted); font-weight:450; }
+.toolbar .status { white-space:nowrap; }
+
+.seg { display:flex; gap:2px; padding:2px; background:var(--code); border:1px solid var(--border); border-radius:9px; }
+.seg button { background:transparent; border:none; padding:5px 11px; font-size:12px; font-weight:500; color:var(--muted); border-radius:6px; }
+.seg button:hover { background:transparent; color:var(--fg); }
+.seg button.active { background:var(--bg); color:var(--fg); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.28); }
+#themeSel { padding:6px 8px; font-size:12px; }
+
+/* ---------- reader / editor ---------- */
 .content { flex:1; display:flex; min-height:0; }
 .pane { flex:1; min-width:0; }
-.editor { width:100%; height:100%; background:var(--bg); color:var(--fg); border:none; padding:16px; font-family:"JetBrains Mono",monospace; font-size:14px; resize:none; outline:none; }
-.preview { height:100%; overflow:auto; padding:16px 24px; }
-.preview h1,.preview h2,.preview h3 { border-bottom:1px solid var(--border); padding-bottom:.3em; }
-.preview code { background:var(--code); padding:2px 5px; border-radius:3px; font-size:90%; }
-.preview pre { background:var(--code); padding:1em; border-radius:6px; overflow-x:auto; }
-.preview pre code { background:none; padding:0; }
-.preview table { border-collapse:collapse; width:100%; margin:1em 0; }
-.preview th,.preview td { border:1px solid var(--border); padding:8px; }
-.preview th { background:var(--code); }
-.preview blockquote { border-left:4px solid var(--border); margin:0; padding-left:1em; color:var(--muted); }
-.preview .mermaid { background:var(--code); padding:1em; border-radius:6px; }
+.editor {
+  width:100%; height:100%; padding:30px 40px; resize:none; outline:none; border:none; border-radius:0;
+  background:var(--bg); color:var(--fg); font-family:ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size:13.5px; line-height:1.75; tab-size:2;
+}
+.editor:focus { outline:none; box-shadow:none; }
+.preview { height:100%; overflow:auto; padding:44px 56px 120px; }
 .split { display:flex; }
-.split .editor,.split .preview { width:50%; }
-.hidden { display:none !important; }
-@media (max-width: 800px) {
+.split > .editor, .split > .preview { flex:1 1 0; width:50%; min-width:0; }
+.doc { max-width:740px; margin:0 auto; }
+.doc > *:first-child { margin-top:0; }
+.doc h1, .doc h2, .doc h3, .doc h4 { line-height:1.28; letter-spacing:-.02em; margin:1.7em 0 .55em; font-weight:650; }
+.doc h1 { font-size:1.9rem; margin-top:0; padding-bottom:.32em; border-bottom:1px solid var(--border); }
+.doc h2 { font-size:1.32rem; padding-bottom:.28em; border-bottom:1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.doc h3 { font-size:1.08rem; }
+.doc h4 { font-size:.96rem; }
+.doc p, .doc li { line-height:1.75; color:color-mix(in oklab, var(--fg) 90%, var(--muted)); }
+.doc p { margin:.85em 0; }
+.doc a { color:var(--accent); text-decoration:none; border-bottom:1px solid color-mix(in oklab, var(--accent) 45%, transparent); }
+.doc a:hover { border-bottom-color:var(--accent); }
+.doc ul, .doc ol { margin:.8em 0; padding-left:1.4em; }
+.doc li { margin:.28em 0; }
+.doc li::marker { color:var(--accent); }
+.doc strong { color:var(--fg); font-weight:650; }
+.doc code {
+  background:var(--code); border:1px solid var(--border); border-radius:5px; padding:1.5px 5px;
+  font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.86em;
+}
+.doc pre {
+  background:var(--code); border:1px solid var(--border); border-radius:12px;
+  padding:16px 18px; margin:1.2em 0; overflow-x:auto; font-size:12.5px; line-height:1.65;
+}
+.doc pre code { background:none; border:none; padding:0; font-size:inherit; }
+.doc table {
+  width:100%; margin:1.2em 0; font-size:13px; border-collapse:separate; border-spacing:0;
+  border:1px solid var(--border); border-radius:10px; overflow:hidden;
+}
+.doc th, .doc td { padding:9px 12px; text-align:left; border-bottom:1px solid var(--border); }
+.doc th {
+  background:var(--code); font-size:11px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.05em; color:var(--muted);
+}
+.doc tr:last-child td { border-bottom:none; }
+.doc blockquote {
+  margin:1.2em 0; padding:.3em 0 .3em 18px; border-left:3px solid var(--accent);
+  border-radius:0 6px 6px 0; color:var(--muted);
+  background:linear-gradient(90deg, color-mix(in oklab, var(--accent) 8%, transparent), transparent 65%);
+}
+.doc blockquote p { margin:.4em 0; }
+.doc hr { border:none; border-top:1px solid var(--border); margin:2em 0; }
+.doc img { max-width:100%; border-radius:10px; }
+.doc .mermaid {
+  background:var(--code); border:1px solid var(--border); border-radius:12px;
+  padding:16px; margin:1.2em 0; display:flex; justify-content:center;
+}
+
+/* ---------- empty state ---------- */
+.empty {
+  height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding-bottom:6vh;
+}
+.empty-ico {
+  width:56px; height:56px; border-radius:16px; display:grid; place-items:center; margin-bottom:18px;
+  color:var(--accent); background:color-mix(in oklab, var(--accent) 13%, transparent);
+  border:1px solid color-mix(in oklab, var(--accent) 26%, transparent);
+}
+.empty-ico .ico { width:26px; height:26px; stroke-width:1.6; }
+.empty h2 { margin:0 0 8px; font-size:17px; font-weight:650; letter-spacing:-.01em; }
+.empty p { margin:0; max-width:380px; font-size:13px; line-height:1.65; color:var(--muted); }
+.empty-actions { display:flex; gap:8px; margin-top:20px; }
+.doc .note-hint { color:var(--muted); font-size:13px; font-style:italic; }
+
+/* ---------- modals ---------- */
+.modal {
+  position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:24px;
+  background:color-mix(in oklab, #000000 55%, transparent);
+  backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+}
+.modal .box {
+  width:560px; max-width:min(94vw, 780px); max-height:88vh; overflow:auto;
+  background:var(--bg); border:1px solid var(--border); border-radius:16px; padding:22px 24px 20px;
+  box-shadow:0 30px 80px -20px rgba(0,0,0,.72), 0 8px 24px -14px rgba(0,0,0,.55);
+}
+.modal .box > h3:first-child {
+  margin:-22px -24px 18px; padding:17px 24px; font-size:14.5px; font-weight:650; letter-spacing:-.01em;
+  background:var(--panel); border-bottom:1px solid var(--border); border-radius:16px 16px 0 0;
+}
+.modal .box p { font-size:12.5px; line-height:1.6; }
+.modal textarea, .modal input, .modal select, .modal .box > select { width:100%; font-size:13px; }
+.modal textarea:focus, .modal input:focus, .modal select:focus { border-color:var(--accent); box-shadow:var(--ring); }
+.modal label { display:block; margin-bottom:5px; font-size:11.5px; font-weight:600; color:var(--muted); }
+.modal .row {
+  display:flex; gap:8px; justify-content:flex-end; margin-top:18px;
+  padding-top:16px; border-top:1px solid var(--border);
+}
+.modal .status { display:block; margin-top:10px; }
+.flashcard {
+  background:var(--code); border:1px solid var(--border); border-radius:12px; padding:18px 20px;
+  margin:10px 0; min-height:76px; cursor:pointer; transition:border-color .15s, background .15s;
+}
+.flashcard:hover { border-color:color-mix(in oklab, var(--accent) 55%, var(--border)); }
+.flashcard .q { font-weight:600; }
+.flashcard .a { display:none; margin-top:10px; color:var(--muted); }
+.flashcard.revealed .a { display:block; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 900px) {
   body { flex-direction:column; }
-  .sidebar { width:100%; max-height:42vh; border-right:none; border-bottom:1px solid var(--border); }
-  .toolbar { flex-wrap:wrap; }
-  .toolbar .title { flex:1 0 100%; margin-bottom:4px; }
+  .sidebar { width:100%; min-width:0; max-height:46vh; border-right:none; border-bottom:1px solid var(--border); }
+  .brand { padding:14px 16px 10px; }
+  .grid { grid-template-columns:repeat(3, 1fr); }
+  .filelist { max-height:24vh; }
+  .sidebar-foot { display:none; }
+  .toolbar { flex-wrap:wrap; gap:8px; padding:8px 12px; }
+  .crumb { flex:1 0 100%; order:-1; }
+  .main { min-height:0; }
   .content { flex-direction:column; }
   .split { flex-direction:column; }
-  .split .editor, .split .preview { width:100%; }
-  .modal .box { width:auto; max-width:96vw; max-height:90vh; overflow:auto; }
+  .split > .editor, .split > .preview { flex:1 1 0; width:100%; }
+  .editor { padding:20px; }
+  .preview { padding:24px 20px 60px; }
+  .doc h1 { font-size:1.5rem; }
+  .modal { padding:14px; }
+  .modal .box { padding:18px 16px; max-height:92vh; }
+  .modal .box > h3:first-child { margin:-18px -16px 14px; padding:14px 16px; border-radius:14px 14px 0 0; }
+  .empty-actions { flex-direction:column; width:100%; max-width:260px; }
+  .empty-actions button { justify-content:center; }
 }
-.modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:10; }
-.modal .box { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:20px; width:520px; max-width:90vw; }
-.modal textarea,.modal input { width:100%; background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:inherit; }
-.modal .row { display:flex; gap:6px; margin-top:10px; justify-content:flex-end; }
-.modal button { background:var(--code); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 12px; cursor:pointer; }
-.flashcard { background:var(--code); border:1px solid var(--border); border-radius:10px; padding:20px; margin:10px 0; cursor:pointer; min-height:80px; }
-.flashcard .q { font-weight:600; }
-.flashcard .a { margin-top:10px; color:var(--muted); display:none; }
-.flashcard.revealed .a { display:block; }
-.status { font-size:12px; color:var(--muted); }
 </style>
 </head>
 <body>
-<div class="sidebar">
-  <h2>studymd</h2>
-  <div class="tools">
-    <button onclick="newNote()">New</button>
-    <button onclick="openGenerate()">Generate</button>
-    <button onclick="openFlashcards()">Cards</button>
-    <button onclick="openYard()">Yard</button>
-    <button onclick="openFocus()">Focus</button>
-    <button onclick="openMusic()">Music</button>
-    <button onclick="openSettings()">Settings</button>
-    <button onclick="openSR()">Flashcards SR</button>
-    <button onclick="openGraph()">Graph</button>
-    <button onclick="openStats()">Stats</button>
-    <button onclick="syncGitHub()">Sync GitHub</button>
-    <button onclick="exportAll()">Export PDF</button>
+
+<svg style="display:none" aria-hidden="true" focusable="false">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.2 15.4l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13 3v6h6"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="13" rx="2"/><path d="M8 4h9a2 2 0 0 1 2 2v9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.6V10h-5.4"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4C11.5 4 6 8 6 14a5 5 0 0 0 5 5c6 0 9-6.5 9-15z"/><path d="M20 4C14 9 10.5 13 8.5 19"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20v-8M10 20V5M16 20v-6M21 20H3"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.4 6.6l7.2 1M7.3 8.3l3.6 7.3M16.8 10.3l-3.2 5.4"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6.5l10-2V16"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .4-8 6 6 0 0 0-11.3-1.6A3.6 3.6 0 0 0 7 18z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5V5.5"/></symbol>
+</svg>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="mark">S</div>
+    <div>
+      <h1>studymd</h1>
+      <span>local markdown study</span>
+    </div>
   </div>
-  <input id="search" placeholder="Search notes..." oninput="filterFiles()">
+
+  <div class="quick">
+    <button class="primary" onclick="newNote()"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg>New note</button>
+    <button onclick="openGenerate()"><svg class="ico" aria-hidden="true"><use href="#i-sparkle"></use></svg>Generate</button>
+  </div>
+
+  <div class="sect">Study</div>
+  <div class="grid">
+    <button onclick="openFlashcards()"><svg class="ico" aria-hidden="true"><use href="#i-stack"></use></svg>Cards</button>
+    <button onclick="openSR()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg>SR review</button>
+    <button onclick="openFocus()"><svg class="ico" aria-hidden="true"><use href="#i-timer"></use></svg>Focus</button>
+    <button onclick="openYard()"><svg class="ico" aria-hidden="true"><use href="#i-leaf"></use></svg>Yard</button>
+    <button onclick="openStats()"><svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg>Stats</button>
+    <button onclick="openGraph()"><svg class="ico" aria-hidden="true"><use href="#i-graph"></use></svg>Graph</button>
+  </div>
+
+  <div class="sect">Library</div>
+  <div class="grid">
+    <button onclick="openMusic()"><svg class="ico" aria-hidden="true"><use href="#i-music"></use></svg>Music</button>
+    <button onclick="openSettings()"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg>Settings</button>
+    <button onclick="syncGitHub()"><svg class="ico" aria-hidden="true"><use href="#i-cloud"></use></svg>Sync</button>
+    <button onclick="exportAll()"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg>Export PDF</button>
+  </div>
+
+  <div class="search-wrap">
+    <svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>
+    <input id="search" placeholder="Search notes" oninput="filterFiles()">
+  </div>
+  <div class="list-head"><span>Notes</span><span class="count" id="noteCount"></span></div>
   <div class="filelist" id="filelist"></div>
-</div>
+  <div class="sidebar-foot" title="{{ vault }}">{{ vault }}</div>
+</aside>
+
 <div class="main">
   <div class="toolbar">
-    <span class="title" id="title">No file selected</span>
-    <select id="themeSel" onchange="applyTheme(this.value)" style="background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:4px;font-size:12px;">
+    <div class="crumb">
+      <svg class="ico" aria-hidden="true"><use href="#i-file"></use></svg>
+      <span class="title dim" id="title">No note open</span>
+    </div>
+    <span class="status" id="status"></span>
+    <div class="seg">
+      <button data-mode="view" onclick="setMode('view')">View</button>
+      <button data-mode="edit" onclick="setMode('edit')">Edit</button>
+      <button data-mode="split" onclick="setMode('split')">Split</button>
+    </div>
+    <select id="themeSel" onchange="applyTheme(this.value)">
       <option value="mocha">Mocha</option>
       <option value="dracula">Dracula</option>
       <option value="light">Light</option>
       <option value="nord">Nord</option>
     </select>
-    <button onclick="setMode('view')">View</button>
-    <button onclick="setMode('edit')">Edit</button>
-    <button onclick="setMode('split')">Split</button>
-    <button onclick="saveFile()">Save</button>
-    <span class="status" id="status"></span>
+    <button class="primary" onclick="saveFile()">Save</button>
   </div>
   <div class="content" id="content">
-    <div class="pane preview" id="preview">Select or create a note.</div>
-    <textarea class="editor hidden" id="editor"></textarea>
+    <div class="pane preview" id="preview"></div>
+    <textarea class="editor hidden" id="editor" spellcheck="false"></textarea>
   </div>
 </div>
 
 <!-- Generate modal -->
 <div class="modal hidden" id="genModal">
   <div class="box">
-    <h3>Generate notes from a book/PDF</h3>
+    <h3>Generate notes from a book or PDF</h3>
     <p style="font-size:12px;color:var(--muted)">Paste text, or give an absolute PDF path (pdftotext must be installed).</p>
     <input id="genTitle" placeholder="Title (e.g. Chapter 4 notes)" style="margin-bottom:8px">
     <textarea id="genText" rows="6" placeholder="Paste source text here..."></textarea>
     <input id="genPdf" placeholder="/absolute/path/to/book.pdf" style="margin-top:8px">
     <div class="row">
       <button onclick="closeGen()">Cancel</button>
-      <button onclick="doGenerate()">Generate</button>
+      <button class="primary" onclick="doGenerate()">Generate</button>
     </div>
     <div class="status" id="genStatus"></div>
   </div>
@@ -120,7 +366,7 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <div class="modal hidden" id="yardModal">
   <div class="box" style="width:640px">
     <h3>Yard — focus to earn break time</h3>
-    <pre id="yardReport" style="background:var(--code);padding:10px;border-radius:6px;white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;">Loading...</pre>
+    <pre id="yardReport" style="background:var(--code);border:1px solid var(--border);padding:10px 12px;border-radius:8px;white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;margin:0;">Loading...</pre>
     <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
       <input id="yardTask" placeholder="Task name (e.g. Rust ownership)" style="flex:2">
       <input id="yardDaily" placeholder="daily goal (e.g. 2h)" style="flex:1" value="1h">
@@ -131,9 +377,9 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
       <button onclick="yardSpend()">Spend 30 min</button>
       <button onclick="yardRefresh()">Refresh report</button>
     </div>
-    <p style="font-size:12px;color:var(--muted);margin-top:8px;">
+    <p style="font-size:12px;color:var(--muted);margin-top:10px;">
       To start a focus session, run in a terminal:<br>
-      <code>yard start "&lt;task&gt;" --plan pomodoro</code>
+      <code style="background:var(--code);border:1px solid var(--border);padding:1px 5px;border-radius:5px;">yard start "&lt;task&gt;" --plan pomodoro</code>
     </p>
     <div class="row">
       <button onclick="closeYard()">Close</button>
@@ -145,30 +391,30 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <!-- Focus timer modal -->
 <div class="modal hidden" id="focusModal">
   <div class="box" style="width:640px">
-    <h3>Focus timer (yard logic)</h3>
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
+    <h3>Focus timer</h3>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
       <input id="focusTask" placeholder="Task name" style="flex:2">
-      <select id="focusPlan" style="flex:1;background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:6px;">
+      <select id="focusPlan" style="flex:1;">
         <option value="quick">quick (1/1)</option>
         <option value="pomodoro" selected>pomodoro (25/5)</option>
         <option value="hour">hour (60/15)</option>
         <option value="deep">deep (90/20)</option>
       </select>
-      <button onclick="focusStart()">Start</button>
+      <button class="primary" onclick="focusStart()">Start</button>
     </div>
-    <div style="text-align:center;padding:16px;">
-      <div id="focusPhase" style="font-size:14px;color:var(--muted);">idle</div>
-      <div id="focusTimer" style="font-size:48px;font-weight:700;margin:8px 0;">--:--</div>
-      <div id="focusStats" style="font-size:12px;color:var(--muted);"></div>
+    <div style="text-align:center;padding:20px 16px;background:var(--code);border:1px solid var(--border);border-radius:14px;">
+      <div id="focusPhase" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);">idle</div>
+      <div id="focusTimer" style="font-size:52px;font-weight:700;margin:6px 0 4px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;">--:--</div>
+      <div id="focusStats" style="font-size:11.5px;color:var(--muted);"></div>
     </div>
-    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
-      <button onclick="focusPause()">Pause/Resume</button>
+    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+      <button onclick="focusPause()">Pause / Resume</button>
       <button onclick="focusRead()">+1 min reading</button>
       <button onclick="focusBail()">Bail (X)</button>
       <button onclick="focusStop()">Stop</button>
     </div>
     <div style="display:flex;gap:6px;justify-content:center;margin-top:8px;"><button onclick="toggleReadingMode()">Reading mode: OFF</button></div>
-    <div class="row" style="justify-content:flex-end;margin-top:8px;"><button onclick="closeFocus()">Close</button></div>
+    <div class="row"><button onclick="closeFocus()">Close</button></div>
     <div class="status" id="focusStatus"></div>
   </div>
 </div>
@@ -176,22 +422,22 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <!-- Music modal -->
 <div class="modal hidden" id="musicModal">
   <div class="box" style="width:640px">
-    <h3>Music (via yt-dlp)</h3>
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
-      <input id="musicQuery" placeholder="Search or paste YouTube URL" style="flex:2">
+    <h3>Music</h3>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+      <input id="musicQuery" placeholder="Search or paste a YouTube URL" style="flex:2">
       <button onclick="musicSearch()">Search</button>
       <button onclick="musicDownloadUrl()">Download URL</button>
     </div>
-    <div id="musicResults" style="max-height:160px;overflow:auto;margin-bottom:8px;"></div>
-    <div style="margin-bottom:8px;">
-      <select id="musicPlaylist" style="width:100%;background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:6px;"></select>
+    <div id="musicResults" style="max-height:170px;overflow:auto;margin-bottom:10px;border:1px solid var(--border);border-radius:8px;"></div>
+    <div style="margin-bottom:10px;">
+      <select id="musicPlaylist" style="width:100%;"></select>
     </div>
     <audio id="audioPlayer" controls style="width:100%;"></audio>
-    <div style="display:flex;gap:6px;margin-top:8px;">
+    <div class="row" style="justify-content:flex-start;">
       <button onclick="musicRefresh()">Refresh list</button>
       <button onclick="musicPlaySelected()">Play selected</button>
     </div>
-    <div class="row" style="justify-content:flex-end;margin-top:8px;"><button onclick="closeMusic()">Close</button></div>
+    <div class="row" style="border-top:none;padding-top:0;margin-top:6px;"><button onclick="closeMusic()">Close</button></div>
     <div class="status" id="musicStatus"></div>
   </div>
 </div>
@@ -199,30 +445,30 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <!-- Settings modal -->
 <div class="modal hidden" id="settingsModal">
   <div class="box" style="width:560px">
-    <h3>Settings — AI provider & API keys</h3>
-    <div style="margin-bottom:8px;">
-      <label style="font-size:12px;color:var(--muted);">Provider</label>
-      <select id="setProvider" style="width:100%;background:var(--code);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:6px;">
+    <h3>Settings — AI provider &amp; API keys</h3>
+    <div style="margin-bottom:12px;">
+      <label for="setProvider">Provider</label>
+      <select id="setProvider" style="width:100%;">
         <option value="ollama">Ollama (local, free)</option>
         <option value="openai">OpenAI</option>
         <option value="anthropic">Anthropic</option>
       </select>
     </div>
-    <div style="margin-bottom:8px;">
-      <label style="font-size:12px;color:var(--muted);">Model (optional, leave blank for default)</label>
+    <div style="margin-bottom:12px;">
+      <label for="setModel">Model (optional, leave blank for default)</label>
       <input id="setModel" placeholder="e.g. gpt-4o-mini, claude-3-5-haiku-latest">
     </div>
-    <div style="margin-bottom:8px;">
-      <label style="font-size:12px;color:var(--muted);">OpenAI API key</label>
+    <div style="margin-bottom:12px;">
+      <label for="setOpenAI">OpenAI API key</label>
       <input id="setOpenAI" type="password" placeholder="sk-...">
     </div>
-    <div style="margin-bottom:8px;">
-      <label style="font-size:12px;color:var(--muted);">Anthropic API key</label>
+    <div style="margin-bottom:6px;">
+      <label for="setAnthropic">Anthropic API key</label>
       <input id="setAnthropic" type="password" placeholder="sk-ant-...">
     </div>
-    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">
-      <button onclick="saveSettings()">Save</button>
+    <div class="row">
       <button onclick="closeSettings()">Close</button>
+      <button class="primary" onclick="saveSettings()">Save</button>
     </div>
     <div class="status" id="settingsStatus"></div>
   </div>
@@ -231,15 +477,15 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <!-- SR (spaced repetition) modal -->
 <div class="modal hidden" id="srModal">
   <div class="box" style="width:640px">
-    <h3>Flashcard spaced repetition (SM-2)</h3>
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
+    <h3>Flashcard spaced repetition</h3>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center;">
       <button onclick="srLoad()">Load due cards</button>
       <button onclick="srAddFromNote()">Add cards from current note</button>
-      <span id="srStats" style="margin-left:auto;font-size:12px;color:var(--muted);"></span>
+      <span id="srStats" style="margin-left:auto;font-size:11.5px;color:var(--muted);"></span>
     </div>
-    <div id="srCard" style="min-height:120px;padding:16px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--code);"></div>
-    <div id="srAnswer" style="display:none;margin-bottom:8px;">
-      <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Rate recall:</div>
+    <div id="srCard" style="min-height:120px;display:flex;align-items:center;padding:20px;border:1px solid var(--border);border-radius:12px;margin-bottom:10px;background:var(--code);font-size:15px;"></div>
+    <div id="srAnswer" style="display:none;margin-bottom:10px;">
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Rate recall:</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button onclick="srRate(0)">0 Again</button>
         <button onclick="srRate(2)">2 Hard</button>
@@ -248,7 +494,7 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
         <button onclick="srRate(5)">5 Perfect</button>
       </div>
     </div>
-    <div style="display:flex;gap:6px;justify-content:flex-end;">
+    <div class="row">
       <button onclick="srFlip()">Flip</button>
       <button onclick="closeSR()">Close</button>
     </div>
@@ -260,9 +506,9 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <div class="modal hidden" id="graphModal">
   <div class="box" style="width:720px">
     <h3>Note link graph</h3>
-    <canvas id="graphCanvas" width="680" height="420" style="background:var(--code);border-radius:8px;"></canvas>
-    <div id="backlinksPanel" style="margin-top:8px;font-size:12px;color:var(--muted);max-height:120px;overflow:auto;"></div>
-    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">
+    <canvas id="graphCanvas" width="680" height="420" style="width:100%;height:auto;background:var(--code);border:1px solid var(--border);border-radius:12px;"></canvas>
+    <div id="backlinksPanel" style="margin-top:10px;font-size:12px;color:var(--muted);max-height:120px;overflow:auto;"></div>
+    <div class="row">
       <button onclick="loadGraph()">Refresh</button>
       <button onclick="closeGraph()">Close</button>
     </div>
@@ -273,9 +519,9 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
 <div class="modal hidden" id="statsModal">
   <div class="box" style="width:720px">
     <h3>Pomodoro / focus stats</h3>
-    <canvas id="statsCanvas" width="680" height="260" style="background:var(--code);border-radius:8px;"></canvas>
-    <div id="statsTable" style="margin-top:8px;font-size:12px;max-height:160px;overflow:auto;"></div>
-    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">
+    <canvas id="statsCanvas" width="680" height="260" style="width:100%;height:auto;background:var(--code);border:1px solid var(--border);border-radius:12px;"></canvas>
+    <div id="statsTable" style="margin-top:10px;font-size:12px;max-height:180px;overflow:auto;"></div>
+    <div class="row">
       <button onclick="loadStats()">Refresh</button>
       <button onclick="closeStats()">Close</button>
     </div>
@@ -288,7 +534,7 @@ body { margin:0; font-family: -apple-system,"Segoe UI",Roboto,sans-serif; backgr
     <h3>Flashcards</h3>
     <div id="fcList"></div>
     <div class="row">
-      <button onclick="genFlashcards()">Generate from current note</button>
+      <button class="primary" onclick="genFlashcards()">Generate from current note</button>
       <button onclick="closeFc()">Close</button>
     </div>
     <div class="status" id="fcStatus"></div>
@@ -320,6 +566,14 @@ async function loadFiles() {
     d.onclick = () => openFile(f);
     filelist.appendChild(d);
   });
+  const counter = document.getElementById('noteCount');
+  if (counter) counter.textContent = files.length || '';
+  if (!files.length) {
+    const d = document.createElement('div');
+    d.className = 'list-empty';
+    d.textContent = 'No notes yet';
+    filelist.appendChild(d);
+  }
   filterFiles();
 }
 
@@ -336,6 +590,7 @@ async function openFile(path) {
   const data = await r.json();
   editor.value = data.content || '';
   titleEl.textContent = path;
+  titleEl.classList.remove('dim');
   [...filelist.children].forEach(d => d.classList.toggle('active', d.textContent === path));
   renderPreview();
   setMode(mode);
@@ -351,13 +606,32 @@ function openWiki(name) {
   });
 }
 
+function emptyStateHtml() {
+  return '<div class="empty">' +
+    '<div class="empty-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"></use></svg></div>' +
+    '<h2>No note open</h2>' +
+    '<p>Pick a note from the sidebar, or start something new. Notes generated from a PDF land in <strong>generated/</strong>.</p>' +
+    '<div class="empty-actions">' +
+      '<button class="primary" onclick="newNote()">New note</button>' +
+      '<button onclick="openGenerate()">Generate from PDF</button>' +
+    '</div>' +
+  '</div>';
+}
+
 function renderPreview() {
+  if (!currentPath) {
+    preview.innerHTML = emptyStateHtml();
+    return;
+  }
   let md = editor.value.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m,t,a) => {
     const label = (a||t).trim();
-    return `<a class="wikilink" data-target="${t.trim()}" onclick="openWiki('${t.trim().replace(/'/g,'')}')" style="color:var(--accent);text-decoration:underline;cursor:pointer;">${label}</a>`;
+    return `<a class="wikilink" data-target="${t.trim()}" onclick="openWiki('${t.trim().replace(/'/g,'')}')">${label}</a>`;
   });
-  // protect mermaid blocks
-  preview.innerHTML = marked.parse(md);
+  if (!md.trim()) {
+    preview.innerHTML = '<div class="doc"><p class="note-hint">This note is empty. Switch to Edit to start writing.</p></div>';
+    return;
+  }
+  preview.innerHTML = '<div class="doc">' + marked.parse(md) + '</div>';
   // convert mermaid code blocks
   preview.querySelectorAll('pre code.language-mermaid').forEach(cb => {
     const div = document.createElement('div');
@@ -375,6 +649,7 @@ function setMode(m) {
   editor.classList.add('hidden');
   preview.classList.add('hidden');
   split.classList.remove('split');
+  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
   if (m === 'view') { preview.classList.remove('hidden'); renderPreview(); }
   else if (m === 'edit') { editor.classList.remove('hidden'); }
   else if (m === 'split') { split.classList.add('split'); editor.classList.remove('hidden'); preview.classList.remove('hidden'); renderPreview(); }
@@ -399,6 +674,7 @@ function newNote() {
   currentPath = path;
   editor.value = '# ' + path.split('/').pop().replace('.md','') + '\n\n';
   titleEl.textContent = path;
+  titleEl.classList.remove('dim');
   renderPreview();
   setMode('edit');
 }
@@ -501,9 +777,9 @@ async function yardSpend() {
 // ---------- Themes ----------
 const THEMES = {
   mocha: {bg:'#1e1e2e',fg:'#cdd6f4',muted:'#a6adc8',code:'#313244',border:'#45475a',accent:'#89b4fa',sidebar:'#181825',panel:'#11111b'},
-  dracula: {bg:'#282a36',fg:'#f8f8f2',muted:'#6272a4',code:'#44475a',border:'#6272a4',accent:'#bd93f9',sidebar:'#21222c',panel:'#191a21'},
-  light: {bg:'#ffffff',fg:'#222',muted:'#555',code:'#f4f4f4',border:'#ddd',accent:'#0366d6',sidebar:'#f0f0f0',panel:'#fafafa'},
-  nord: {bg:'#2e3440',fg:'#eceff4',muted:'#d8dee9',code:'#3b4252',border:'#4c566a',accent:'#88c0d0',sidebar:'#272c36',panel:'#242933'}
+  dracula: {bg:'#282a36',fg:'#f8f8f2',muted:'#9aa4c7',code:'#44475a',border:'#4d5068',accent:'#bd93f9',sidebar:'#21222c',panel:'#191a21'},
+  light: {bg:'#ffffff',fg:'#24292f',muted:'#57606a',code:'#f6f8fa',border:'#d0d7de',accent:'#0969da',sidebar:'#f6f8fa',panel:'#ffffff'},
+  nord: {bg:'#2e3440',fg:'#eceff4',muted:'#aebacf',code:'#3b4252',border:'#4c566a',accent:'#88c0d0',sidebar:'#272c36',panel:'#242933'}
 };
 function applyTheme(name) {
   const t = THEMES[name] || THEMES.mocha;
@@ -511,6 +787,7 @@ function applyTheme(name) {
   r.setProperty('--bg', t.bg); r.setProperty('--fg', t.fg); r.setProperty('--muted', t.muted);
   r.setProperty('--code', t.code); r.setProperty('--border', t.border); r.setProperty('--accent', t.accent);
   r.setProperty('--sidebar', t.sidebar); r.setProperty('--panel', t.panel);
+  r.colorScheme = (name === 'light') ? 'light' : 'dark';
   document.body.style.background = t.bg; document.body.style.color = t.fg;
   localStorage.setItem('theme', name);
 }
@@ -579,8 +856,8 @@ async function musicSearch() {
   const d = await r.json();
   if (d.error) { st.textContent = 'Error: ' + d.error; return; }
   const box = document.getElementById('musicResults');
-  box.innerHTML = (d.items||[]).map(it => `<div style="padding:4px;cursor:pointer;border-bottom:1px solid var(--border);" onclick="musicDownload('${it.url}','${(it.title||'').replace(/'/g,'')}')">
-    ${escapeHtml(it.title||'')} <span style="color:var(--muted);font-size:11px;">${it.duration||''}s</span></div>`).join('') || 'No results';
+  box.innerHTML = (d.items||[]).map(it => `<div style="padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--border);font-size:12.5px;" onclick="musicDownload('${it.url}','${(it.title||'').replace(/'/g,'')}')">
+    ${escapeHtml(it.title||'')} <span style="color:var(--muted);font-size:11px;">${it.duration||''}s</span></div>`).join('') || '<div style="padding:8px 10px;color:var(--muted);font-size:12px;">No results</div>';
   st.textContent = (d.items||[]).length + ' results';
 }
 async function musicDownload(url, title) {
@@ -704,12 +981,17 @@ async function srAddFromNote() {
 }
 
 // ---------- Graph ----------
+function cssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
 function openGraph() { closeAllModals(); document.getElementById('graphModal').classList.remove('hidden'); loadGraph(); loadBacklinks(); }
 function closeGraph() { document.getElementById('graphModal').classList.add('hidden'); }
 async function loadGraph() {
   const r = await fetch('/api/links/graph'); const g = await r.json();
   const canvas = document.getElementById('graphCanvas');
   const ctx = canvas.getContext('2d');
+  const cFg = cssVar('--fg', '#cdd6f4'), cAccent = cssVar('--accent', '#89b4fa'), cEdge = cssVar('--border', '#45475a');
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const nodes = g.nodes || [], edges = g.edges || [];
   // simple circular layout
@@ -720,7 +1002,7 @@ async function loadGraph() {
     pos[n.id] = {x: cx + R*Math.cos(ang), y: cy + R*Math.sin(ang)};
   });
   // edges
-  ctx.strokeStyle = 'rgba(120,120,120,.5)';
+  ctx.strokeStyle = cEdge;
   edges.forEach(e => {
     const a=pos[e.from], b=pos[e.to]; if(!a||!b) return;
     ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
@@ -728,9 +1010,9 @@ async function loadGraph() {
   // nodes
   nodes.forEach(n => {
     const p = pos[n.id];
-    ctx.fillStyle = (n.id === currentPath) ? '#f38ba8' : '#89b4fa';
+    ctx.fillStyle = (n.id === currentPath) ? cAccent : cEdge;
     ctx.beginPath(); ctx.arc(p.x,p.y,6,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#cdd6f4'; ctx.font='10px sans-serif';
+    ctx.fillStyle = cFg; ctx.font='10px sans-serif';
     ctx.fillText(n.label.slice(0,14), p.x+8, p.y+3);
   });
 }
@@ -750,32 +1032,34 @@ async function loadStats() {
   const days = d.days || [];
   const canvas = document.getElementById('statsCanvas');
   const ctx = canvas.getContext('2d');
+  const cFg = cssVar('--fg', '#cdd6f4'), cAccent = cssVar('--accent', '#89b4fa'), cBorder = cssVar('--border', '#45475a');
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if (!days.length) { ctx.fillStyle='#cdd6f4'; ctx.fillText('No session data yet.', 20, 30); return; }
+  if (!days.length) { ctx.fillStyle = cFg; ctx.font='12px sans-serif'; ctx.fillText('No session data yet.', 20, 30); return; }
   const maxF = Math.max(...days.map(x=>x.focused), 1);
   const barW = Math.max(8, (canvas.width-40)/days.length - 4);
   days.forEach((day,i) => {
     const h = (day.focused/maxF)*(canvas.height-40);
     const x = 20 + i*(barW+4);
     const y = canvas.height-20 - h;
-    ctx.fillStyle = '#a6e3a1';
+    ctx.fillStyle = cAccent;
     ctx.fillRect(x, y, barW, h);
-    ctx.fillStyle = '#cdd6f4'; ctx.font='9px sans-serif';
+    ctx.fillStyle = cFg; ctx.font='9px sans-serif';
     ctx.save(); ctx.translate(x+barW/2, canvas.height-6); ctx.rotate(-Math.PI/4);
     ctx.fillText(day.date.slice(5), 0,0); ctx.restore();
   });
   // table
   const tbl = document.getElementById('statsTable');
   tbl.innerHTML = '<table style="width:100%;border-collapse:collapse;">' +
-    '<tr><th style="text-align:left;">Date</th><th>Focused (min)</th><th>Sessions</th><th>Yard earned</th></tr>' +
-    days.map(d=>`<tr><td>${d.date}</td><td>${d.focused}</td><td>${d.sessions}</td><td>${d.earned}</td></tr>`).join('') +
+    '<tr><th style="text-align:left;padding:4px;border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;color:var(--muted);">Date</th>' +
+    '<th style="padding:4px;border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;color:var(--muted);">Focused (min)</th>' +
+    '<th style="padding:4px;border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;color:var(--muted);">Sessions</th>' +
+    '<th style="padding:4px;border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;color:var(--muted);">Yard earned</th></tr>' +
+    days.map(d=>`<tr><td style="padding:4px;border-bottom:1px solid ${cBorder}30;">${d.date}</td><td style="padding:4px;border-bottom:1px solid ${cBorder}30;">${d.focused}</td><td style="padding:4px;border-bottom:1px solid ${cBorder}30;">${d.sessions}</td><td style="padding:4px;border-bottom:1px solid ${cBorder}30;">${d.earned}</td></tr>`).join('') +
     '</table>';
 }
 
 // ---------- GitHub sync ----------
 async function syncGitHub() {
-  const status = document.getElementById('status') || {textContent:''};
-  // reuse yard status area? use a toast via alert-ish
   const r = await fetch('/api/github/sync', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({})});
   const d = await r.json();
   alert(d.ok ? 'Synced to GitHub (studymd-vault).' : 'Sync failed: ' + (d.stderr||d.stdout||'unknown'));
